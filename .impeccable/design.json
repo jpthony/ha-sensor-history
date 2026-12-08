@@ -47,7 +47,8 @@
       "title":  { "displayName": "Title",  "purpose": "The card's own name only." },
       "body":   { "displayName": "Body",   "purpose": "Table cells, breadcrumb current-label text." },
       "label":  { "displayName": "Label",  "purpose": "Axis ticks, chart captions, tab labels, chip labels, header metadata." },
-      "metric": { "displayName": "Metric", "purpose": "The bold numeric readout inside a stat chip. The only weight-700 text in the system." }
+      "metric": { "displayName": "Metric", "purpose": "The bold numeric readout inside a stat chip. The only weight-700 text in the system." },
+      "caption": { "displayName": "Caption", "purpose": "The .chart-title heading above every chart." }
     },
     "shadows": [
       { "name": "card-lift", "value": "0 8px 32px rgba(0,0,0,0.5)", "purpose": "The card's single elevation level, lifting it off the Home Assistant dashboard. Never used internally." }
@@ -119,7 +120,7 @@
     ],
     "rules": [
       { "name": "The One Meaning Rule", "body": "Semantic colors never swap roles: red/orange always means hot or rising, blue always means cold or current-period, lime always means average, grey always means unchanged. A future chart reusing these hues must reuse their meaning.", "section": "colors" },
-      { "name": "The Alpha-Overlay Rule", "body": "Structural surfaces (chip backgrounds, hover states, chart fills) are expressed as low-alpha white or Beacon Cyan overlays (e.g. rgba(255,255,255,0.06), rgba(79,195,247,0.15)) rather than new solid colors, so they always sit correctly on the gradient beneath them.", "section": "colors" },
+      { "name": "The Alpha-Overlay Rule", "body": "Structural surfaces are expressed as alpha overlays rather than new solid colors, so they always sit correctly on the gradient beneath them: low-alpha white or Beacon Cyan to raise a surface (chip backgrounds, hover states, chart fills), low-alpha black to recess one (the breadcrumb bar).", "section": "colors" },
       { "name": "The One Bold Rule", "body": "Weight 700 exists for exactly one job — the metric value inside a stat chip. Headings use 600, nothing else goes above 400.", "section": "typography" },
       { "name": "The Flat Interior Rule", "body": "No shadow ever appears inside the card. A new internal panel separates with a hairline border or a tint change, never a shadow — the card has exactly one elevation level.", "section": "elevation" }
     ],

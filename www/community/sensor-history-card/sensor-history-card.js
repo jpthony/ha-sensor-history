@@ -9,10 +9,19 @@
  *   unit: °C
  */
 
-if (!window.Chart) {
-  const script = document.createElement('script');
-  script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
-  document.head.appendChild(script);
+let _chartJsReady = null;
+function loadChartJs() {
+  if (_chartJsReady) return _chartJsReady;
+  _chartJsReady = new Promise((resolve) => {
+    if (window.Chart) { resolve(true); return; }
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+    script.onload  = () => resolve(true);
+    script.onerror = () => resolve(false);
+    document.head.appendChild(script);
+    setTimeout(() => resolve(!!window.Chart), 8000);
+  });
+  return _chartJsReady;
 }
 
 const MONTHS_FR    = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
@@ -58,8 +67,8 @@ const TEMPLATE = `
     font-size:0.8rem; transition:background 0.2s;
   }
   .breadcrumb-back:hover { background:rgba(79,195,247,0.3); }
-  .breadcrumb-sep  { color:#3a5a70; }
-  .breadcrumb-curr { color:#c0e0f0; font-weight:500; }
+  .breadcrumb-sep  { color:rgba(126,184,212,0.4); }
+  .breadcrumb-curr { color:#c8dff0; font-weight:500; }
 
   /* Tabs */
   .tabs {
@@ -70,7 +79,7 @@ const TEMPLATE = `
     padding:10px 16px; font-size:0.82rem; color:#7eb8d4; cursor:pointer;
     border-bottom:2px solid transparent; transition:all 0.2s; white-space:nowrap;
   }
-  .tab:hover { color:#c0e0f0; }
+  .tab:hover { color:#c8dff0; }
   .tab.active { color:#4fc3f7; border-bottom-color:#4fc3f7; font-weight:600; }
 
   /* Content */
@@ -122,6 +131,15 @@ const TEMPLATE = `
   .chart-title { font-size:0.9rem; color:#7eb8d4; text-align:center; margin-bottom:10px; font-weight:500; }
   canvas       { border-radius:8px; }
 
+  /* Focus */
+  .year-select:focus-visible,
+  .breadcrumb-back:focus-visible,
+  .tab:focus-visible,
+  .month-btn:focus-visible,
+  .data-table th[tabindex]:focus-visible {
+    outline:2px solid #4fc3f7; outline-offset:2px;
+  }
+
   /* Loading */
   .loading { display:flex; justify-content:center; align-items:center; height:100px; color:#7eb8d4; }
   .spinner {
@@ -136,7 +154,7 @@ const TEMPLATE = `
     justify-content:center; padding:40px 20px; gap:8px;
   }
   .no-data-icon  { font-size:2.5rem; }
-  .no-data-title { font-size:1rem; font-weight:600; color:#c0d8e8; }
+  .no-data-title { font-size:1rem; font-weight:600; color:#c8dff0; }
   .no-data-sub   { font-size:0.82rem; color:#7eb8d4; text-align:center; max-width:280px; }
 </style>
 
@@ -147,8 +165,8 @@ const TEMPLATE = `
       <div class="header-meta" id="header-meta"></div>
     </div>
     <div class="header-right">
-      <span class="year-label">Année :</span>
-      <select class="year-select" id="year-select"></select>
+      <span class="year-label" id="year-label">Année :</span>
+      <select class="year-select" id="year-select" aria-labelledby="year-label"></select>
     </div>
   </div>
 
@@ -158,16 +176,16 @@ const TEMPLATE = `
     <span class="breadcrumb-curr" id="breadcrumb-label"></span>
   </div>
 
-  <div class="tabs" id="tabs-bar">
-    <div class="tab active" data-tab="table">📋 Tableau mensuel</div>
-    <div class="tab" data-tab="bars">📊 Moyennes</div>
-    <div class="tab" data-tab="variation">📈 Variation</div>
-    <div class="tab" data-tab="compare">🔄 Comparaison</div>
+  <div class="tabs" id="tabs-bar" role="tablist">
+    <div class="tab active" data-tab="table" role="tab" aria-selected="true" tabindex="0">📋 Tableau mensuel</div>
+    <div class="tab" data-tab="bars" role="tab" aria-selected="false" tabindex="-1">📊 Moyennes</div>
+    <div class="tab" data-tab="variation" role="tab" aria-selected="false" tabindex="-1">📈 Variation</div>
+    <div class="tab" data-tab="compare" role="tab" aria-selected="false" tabindex="-1">🔄 Comparaison</div>
   </div>
 
   <div class="content">
     <div class="stats-bar" id="stats-bar"></div>
-    <div id="tab-content"></div>
+    <div id="tab-content" role="tabpanel"></div>
   </div>
 </div>
 `;
@@ -200,11 +218,23 @@ class SensorHistoryCard extends HTMLElement {
     this._data        = {};       // cache mensuel  {year: [...]}
     this._dailyData   = {};       // cache journalier {year_month: [...]}
     this._currentYear = new Date().getFullYear();
+    this._loadError   = false;
     this._activeTab   = 'table';
     this._sortCol     = 'month';
     this._sortDir     = 1;
     // Drill-down
     this._drillMonth  = null;     // null = vue annuelle, 1-12 = vue mensuelle
+  }
+
+  _onChartReady(canvasId, cb) {
+    loadChartJs().then(ok => {
+      if (!ok) {
+        const wrap = this.shadowRoot.getElementById(canvasId)?.closest('.chart-wrap');
+        if (wrap) wrap.innerHTML = '<div class="no-data-sub" style="padding:20px;text-align:center">Graphique indisponible — bibliothèque de graphiques non chargée (vérifiez votre connexion).</div>';
+        return;
+      }
+      requestAnimationFrame(cb);
+    });
   }
 
   setConfig(config) { this._config = config; }
@@ -249,6 +279,8 @@ class SensorHistoryCard extends HTMLElement {
     sel.addEventListener('change', async (e) => {
       this._currentYear = parseInt(e.target.value);
       this._drillMonth  = null;
+      this.shadowRoot.getElementById('tab-content').innerHTML =
+        `<div class="loading"><div class="spinner"></div> Chargement…</div>`;
       await this._loadMonthly(this._currentYear);
       this._render();
     });
@@ -256,12 +288,27 @@ class SensorHistoryCard extends HTMLElement {
 
   // ── Tabs ──────────────────────────────────────────────────────────────────
   _setupTabs() {
-    this.shadowRoot.querySelectorAll('.tab').forEach(tab => {
-      tab.addEventListener('click', () => {
-        this.shadowRoot.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
-        tab.classList.add('active');
-        this._activeTab = tab.dataset.tab;
-        this._renderTabContent();
+    const tabs = () => Array.from(this.shadowRoot.querySelectorAll('.tab'));
+    const activate = (tab) => {
+      tabs().forEach(t => {
+        const isActive = t === tab;
+        t.classList.toggle('active', isActive);
+        t.setAttribute('aria-selected', String(isActive));
+        t.tabIndex = isActive ? 0 : -1;
+      });
+      tab.focus();
+      this._activeTab = tab.dataset.tab;
+      this._renderTabContent();
+    };
+    tabs().forEach((tab, i) => {
+      tab.addEventListener('click', () => activate(tab));
+      tab.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); activate(tab); return; }
+        if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+        e.preventDefault();
+        const list = tabs();
+        const next = list[(i + (e.key === 'ArrowRight' ? 1 : -1) + list.length) % list.length];
+        activate(next);
       });
     });
   }
@@ -282,9 +329,10 @@ class SensorHistoryCard extends HTMLElement {
         `/api/sensor_history/monthly?entity_id=${entity}&year=${year}`,
         { headers: { Authorization: `Bearer ${this._hass?.auth?.data?.access_token || ''}` } }
       );
-      if (resp.ok) { this._data[year] = await resp.json(); return; }
-    } catch (e) {}
-    this._data[year] = []; // Aucune donnée en base pour cette année
+      if (resp.ok) { this._data[year] = await resp.json(); this._loadError = false; return; }
+      this._loadError = resp.status !== 404;
+    } catch (e) { this._loadError = true; }
+    this._data[year] = []; // Aucune donnée en base pour cette année (ou erreur réseau/auth — voir _loadError)
   }
 
   async _loadDaily(year, month) {
@@ -303,10 +351,12 @@ class SensorHistoryCard extends HTMLElement {
           const d = new Date(r.date);
           return { ...r, day: d.getDate(), dayName: DAYS_FR[d.getDay()] };
         });
+        this._loadError = false;
         return;
       }
-    } catch (e) {}
-    this._dailyData[key] = []; // Aucune donnée en base pour ce mois
+      this._loadError = resp.status !== 404;
+    } catch (e) { this._loadError = true; }
+    this._dailyData[key] = []; // Aucune donnée en base pour ce mois (ou erreur réseau/auth — voir _loadError)
   }
 
   // ── Drill-down entry ──────────────────────────────────────────────────────
@@ -454,11 +504,17 @@ class SensorHistoryCard extends HTMLElement {
   async _renderMonthlyTable(container, data) {
     const u = this._config.unit||'°C';
     if (!data.length) {
-      container.innerHTML = `<div class="no-data">
-        <div class="no-data-icon">📭</div>
-        <div class="no-data-title">Aucune donnée disponible</div>
-        <div class="no-data-sub">Les données seront enregistrées à partir de ce soir à minuit.</div>
-      </div>`;
+      container.innerHTML = this._loadError
+        ? `<div class="no-data">
+            <div class="no-data-icon">⚠️</div>
+            <div class="no-data-title">Connexion à l'API impossible</div>
+            <div class="no-data-sub">Vérifiez que le jeton d'accès longue durée de la carte est valide et que Home Assistant répond.</div>
+          </div>`
+        : `<div class="no-data">
+            <div class="no-data-icon">📭</div>
+            <div class="no-data-title">Aucune donnée disponible</div>
+            <div class="no-data-sub">Les données seront enregistrées à partir de ce soir à minuit.</div>
+          </div>`;
       return;
     }
     const sorted = [...data].sort((a,b) => {
@@ -476,7 +532,8 @@ class SensorHistoryCard extends HTMLElement {
     const th = (col, label) => {
       const active = this._sortCol === col ? ' sorted' : '';
       const arr    = this._sortCol === col ? (this._sortDir > 0 ? ' ▲' : ' ▼') : ' ↕';
-      return `<th class="${active}" data-col="${col}">${label}<span class="sort-arrow">${arr}</span></th>`;
+      const sort   = this._sortCol === col ? (this._sortDir > 0 ? 'ascending' : 'descending') : 'none';
+      return `<th class="${active}" data-col="${col}" tabindex="0" role="button" aria-sort="${sort}">${label}<span class="sort-arrow">${arr}</span></th>`;
     };
     container.innerHTML = `
       <table class="data-table">
@@ -504,10 +561,14 @@ class SensorHistoryCard extends HTMLElement {
       <div class="chart-title" style="margin-top:24px">Variation sur l'année passée (données journalières)</div>
       <div class="chart-wrap" style="height:220px"><canvas id="chart-yearly-trend"></canvas></div>`;
     container.querySelectorAll('th[data-col]').forEach(th => {
-      th.addEventListener('click', () => {
+      const sort = () => {
         if (this._sortCol === th.dataset.col) this._sortDir *= -1;
         else { this._sortCol = th.dataset.col; this._sortDir = 1; }
         this._renderTabContent();
+      };
+      th.addEventListener('click', sort);
+      th.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sort(); }
       });
     });
     container.querySelectorAll('.month-btn').forEach(btn => {
@@ -552,7 +613,7 @@ class SensorHistoryCard extends HTMLElement {
     const slope  = (vn*vsumXY - vsumX*vsumY) / (vn*vsumX2 - vsumX*vsumX);
     const interc = (vsumY - slope*vsumX) / vn;
     const trend  = dailyPts.map((_,i) => parseFloat((slope*i+interc).toFixed(1)));
-    requestAnimationFrame(() => {
+    this._onChartReady('chart-yearly-trend', () => {
       const ctx = this.shadowRoot.getElementById('chart-yearly-trend')?.getContext('2d');
       if (!ctx) return;
       this._charts.yearlyTrend = new Chart(ctx, {
@@ -606,7 +667,7 @@ class SensorHistoryCard extends HTMLElement {
     container.innerHTML = `
       <div class="chart-title">Température Moyenne par Mois</div>
       <div class="chart-wrap"><canvas id="chart-bars"></canvas></div>`;
-    requestAnimationFrame(() => {
+    this._onChartReady('chart-bars', () => {
       const ctx = this.shadowRoot.getElementById('chart-bars')?.getContext('2d');
       if (!ctx) return;
       this._charts.bars = new Chart(ctx, {
@@ -643,9 +704,9 @@ class SensorHistoryCard extends HTMLElement {
   _renderMonthlyVariation(container, data) {
     const u = this._config.unit||'°C';
     container.innerHTML = `
-      <div class="chart-title">Temperature Variation — Min / Moy / Max</div>
+      <div class="chart-title">Variation de température — Min / Moy / Max</div>
       <div class="chart-wrap"><canvas id="chart-var"></canvas></div>`;
-    requestAnimationFrame(() => {
+    this._onChartReady('chart-var', () => {
       const ctx = this.shadowRoot.getElementById('chart-var')?.getContext('2d');
       if (!ctx) return;
       this._charts.variation = new Chart(ctx, {
@@ -654,13 +715,13 @@ class SensorHistoryCard extends HTMLElement {
           labels: data.map(d => `${d.monthShort} ${d.year}`),
           datasets: [
             { label:`Max (${u})`, data: data.map(d=>parseFloat(d.max.toFixed(1))),
-              borderColor:'rgba(79,195,247,0.6)', backgroundColor:'rgba(38,166,154,0.25)',
+              borderColor:'rgba(79,195,247,0.6)', backgroundColor:'rgba(79,195,247,0.25)',
               borderWidth:2, pointBackgroundColor:'#4fc3f7', pointRadius:4, fill:'+1', tension:0.4 },
             { label:`Avg (${u})`, data: data.map(d=>parseFloat(d.avg.toFixed(1))),
               borderColor:'#c6e234', backgroundColor:'transparent',
               borderWidth:2.5, pointBackgroundColor:'#c6e234', pointRadius:4, fill:false, tension:0.4 },
             { label:`Min (${u})`, data: data.map(d=>parseFloat(d.min.toFixed(1))),
-              borderColor:'rgba(79,195,247,0.4)', backgroundColor:'rgba(38,166,154,0.1)',
+              borderColor:'rgba(79,195,247,0.4)', backgroundColor:'rgba(79,195,247,0.1)',
               borderWidth:2, pointBackgroundColor:'#4fc3f7', pointRadius:4, fill:'-1', tension:0.4 }
           ]
         },
@@ -689,7 +750,7 @@ class SensorHistoryCard extends HTMLElement {
     container.innerHTML = `
       <div class="chart-title">Comparaison — ${years.join(' / ')}</div>
       <div class="chart-wrap"><canvas id="chart-cmp"></canvas></div>`;
-    requestAnimationFrame(() => {
+    this._onChartReady('chart-cmp', () => {
       const ctx = this.shadowRoot.getElementById('chart-cmp')?.getContext('2d');
       if (!ctx) return;
       this._charts.compare = new Chart(ctx, {
@@ -727,11 +788,17 @@ class SensorHistoryCard extends HTMLElement {
   _renderDailyTable(container, data) {
     const u = this._config.unit||'°C';
     if (!data.length) {
-      container.innerHTML = `<div class="no-data">
-        <div class="no-data-icon">📭</div>
-        <div class="no-data-title">Aucune donnée pour ce mois</div>
-        <div class="no-data-sub">Ce mois n'a pas encore été enregistré en base.</div>
-      </div>`;
+      container.innerHTML = this._loadError
+        ? `<div class="no-data">
+            <div class="no-data-icon">⚠️</div>
+            <div class="no-data-title">Connexion à l'API impossible</div>
+            <div class="no-data-sub">Vérifiez que le jeton d'accès longue durée de la carte est valide et que Home Assistant répond.</div>
+          </div>`
+        : `<div class="no-data">
+            <div class="no-data-icon">📭</div>
+            <div class="no-data-title">Aucune donnée pour ce mois</div>
+            <div class="no-data-sub">Ce mois n'a pas encore été enregistré en base.</div>
+          </div>`;
       return;
     }
     const trendIcon = (curr, prev) => {
@@ -759,9 +826,9 @@ class SensorHistoryCard extends HTMLElement {
           </tr>`).join('')}
         </tbody>
       </table>
-      <div class="chart-title" id="daily-bars-title">Average Temperature</div>
+      <div class="chart-title" id="daily-bars-title">Température moyenne</div>
       <div class="chart-wrap"><canvas id="chart-daily-bars"></canvas></div>
-      <div class="chart-title" style="margin-top:16px">Temperature Variation</div>
+      <div class="chart-title" style="margin-top:16px">Variation de température</div>
       <div class="chart-wrap"><canvas id="chart-daily-var"></canvas></div>
     `;
   }
@@ -778,6 +845,7 @@ class SensorHistoryCard extends HTMLElement {
     const validAvgs   = avgs.filter(v => v !== null);
     const maxAvg      = validAvgs.length ? Math.max(...validAvgs) : null;
     const minAvg      = validAvgs.length ? Math.min(...validAvgs) : null;
+    this._onChartReady('chart-daily-bars', () => {
     const ctx         = this.shadowRoot.getElementById('chart-daily-bars')?.getContext('2d');
     if (!ctx) return;
     this._charts.dailyBars = new Chart(ctx, {
@@ -806,6 +874,7 @@ class SensorHistoryCard extends HTMLElement {
       },
       plugins: [BAR_LABELS_PLUGIN]
     });
+    });
   }
 
   _renderDailyVariation(data) {
@@ -817,6 +886,7 @@ class SensorHistoryCard extends HTMLElement {
     data.forEach(d => { dataMap[d.day] = d; });
     const allDays     = Array.from({length: daysInMonth}, (_, i) => i + 1);
     const allData     = allDays.map(day => dataMap[day] || null);
+    this._onChartReady('chart-daily-var', () => {
     const ctx = this.shadowRoot.getElementById('chart-daily-var')?.getContext('2d');
     if (!ctx) return;
     const labels = allDays.map(day => `${day} ${MONTHS_SHORT[month-1]}`);
@@ -826,13 +896,13 @@ class SensorHistoryCard extends HTMLElement {
         labels,
         datasets: [
           { label:`Max (${u})`, data: allData.map(d=>d?d.max:null),
-            borderColor:'rgba(79,195,247,0.6)', backgroundColor:'rgba(38,166,154,0.25)',
+            borderColor:'rgba(79,195,247,0.6)', backgroundColor:'rgba(79,195,247,0.25)',
             borderWidth:2, pointBackgroundColor:'#4fc3f7', pointRadius:4, fill:'+1', tension:0.4, spanGaps:false },
           { label:`Avg (${u})`, data: allData.map(d=>d?d.avg:null),
             borderColor:'#c6e234', backgroundColor:'transparent',
             borderWidth:2.5, pointBackgroundColor:'#c6e234', pointRadius:4, fill:false, tension:0.4, spanGaps:false },
           { label:`Min (${u})`, data: allData.map(d=>d?d.min:null),
-            borderColor:'rgba(79,195,247,0.4)', backgroundColor:'rgba(38,166,154,0.1)',
+            borderColor:'rgba(79,195,247,0.4)', backgroundColor:'rgba(79,195,247,0.1)',
             borderWidth:2, pointBackgroundColor:'#4fc3f7', pointRadius:4, fill:'-1', tension:0.4, spanGaps:false }
         ]
       },
@@ -848,6 +918,7 @@ class SensorHistoryCard extends HTMLElement {
           y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
         }
       }
+    });
     });
   }
 

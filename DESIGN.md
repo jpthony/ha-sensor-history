@@ -39,6 +39,10 @@ typography:
     fontFamily: "'Segoe UI', system-ui, sans-serif"
     fontSize: "1rem"
     fontWeight: 700
+  caption:
+    fontFamily: "'Segoe UI', system-ui, sans-serif"
+    fontSize: "0.9rem"
+    fontWeight: 500
 rounded:
   sm: "4px"
   md: "6px"
@@ -117,7 +121,7 @@ A near-monochrome navy base with one cyan accent for interaction and a small, fi
 ### Named Rules
 **The One Meaning Rule.** Semantic colors never swap roles: red/orange always means hot or rising, blue always means cold or current-period, lime always means average, grey always means unchanged. A future chart reusing these hues must reuse their meaning.
 
-**The Alpha-Overlay Rule.** Structural surfaces (chip backgrounds, hover states, chart fills) are expressed as low-alpha white or Beacon Cyan overlays (e.g. `rgba(255,255,255,0.06)`, `rgba(79,195,247,0.15)`) rather than new solid colors, so they always sit correctly on the gradient beneath them.
+**The Alpha-Overlay Rule.** Structural surfaces are expressed as alpha overlays rather than new solid colors, so they always sit correctly on the gradient beneath them: low-alpha white or Beacon Cyan to raise a surface (chip backgrounds, hover states, chart fills — e.g. `rgba(255,255,255,0.06)`, `rgba(79,195,247,0.15)`), low-alpha black to recess one (the breadcrumb bar's `rgba(0,0,0,0.2)`, reading as a shallow sunken strip beneath the header).
 
 ## Typography
 
@@ -129,7 +133,8 @@ A near-monochrome navy base with one cyan accent for interaction and a small, fi
 - **Title** (600, 1.2rem): the card's own name (`<h2 id="card-title">`) — in Pure White, the only large text in the system.
 - **Metric** (700, 1rem): the bold readout inside a stat chip (e.g. "14.5 °C"). The heaviest weight in the system, reserved for the one number the chip exists to show.
 - **Body** (400, 0.85rem): table cells, breadcrumb current-label text.
-- **Label** (400, 0.7–0.82rem, uppercase, 0.05em tracking where used on stat-chip labels; 1.6 line-height on multi-line header metadata): axis ticks, chart captions, tab labels, chip labels, header metadata.
+- **Label** (400, 0.7–0.82rem, uppercase, 0.05em tracking where used on stat-chip labels; 1.6 line-height on multi-line header metadata): axis ticks, tab labels, chip labels, header metadata.
+- **Caption** (500, 0.9rem, centered): the `.chart-title` above every chart (e.g. "Température Moyenne par Mois"). One step larger and heavier than Label so a chart's own heading doesn't compete with the axis ticks beneath it.
 
 ### Named Rules
 **The One Bold Rule.** Weight 700 exists for exactly one job — the metric value inside a stat chip. Headings use 600, nothing else goes above 400.
