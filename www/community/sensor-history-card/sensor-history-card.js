@@ -1026,7 +1026,67 @@ class SensorHistoryCard extends HTMLElement {
   }
 
   getCardSize() { return 8; }
+
+  static getConfigElement() {
+    return document.createElement('sensor-history-card-editor');
+  }
+
+  static getStubConfig(hass) {
+    const sensors = hass ? Object.keys(hass.states).filter(e => e.startsWith('sensor.')) : [];
+    return { entity: sensors[0] || '', name: '', unit: '°C' };
+  }
+}
+
+// ── Éditeur visuel (Paramètres → carte → icône éditeur visuel) ──────────────
+const EDITOR_SCHEMA = [
+  { name: 'entity', required: true, selector: { entity: { domain: 'sensor' } } },
+  { name: 'name',   selector: { text: {} } },
+  { name: 'unit',   selector: { text: {} } },
+];
+const EDITOR_LABELS = {
+  entity: 'Capteur',
+  name:   'Nom affiché (facultatif)',
+  unit:   'Unité (ex. °C — facultatif)',
+};
+
+class SensorHistoryCardEditor extends HTMLElement {
+  setConfig(config) {
+    this._config = config;
+    this._render();
+  }
+
+  set hass(hass) {
+    this._hass = hass;
+    this._render();
+  }
+
+  _render() {
+    if (!this._hass || !this._config) return;
+    if (!this._form) {
+      this._form = document.createElement('ha-form');
+      this._form.schema = EDITOR_SCHEMA;
+      this._form.computeLabel = (s) => EDITOR_LABELS[s.name] || s.name;
+      this._form.addEventListener('value-changed', (ev) => {
+        ev.stopPropagation();
+        this.dispatchEvent(new CustomEvent('config-changed', {
+          detail: { config: ev.detail.value }, bubbles: true, composed: true
+        }));
+      });
+      this.appendChild(this._form);
+    }
+    this._form.hass = this._hass;
+    this._form.data = this._config;
+  }
 }
 
 customElements.define('sensor-history-card', SensorHistoryCard);
+customElements.define('sensor-history-card-editor', SensorHistoryCardEditor);
+
+window.customCards = window.customCards || [];
+window.customCards.push({
+  type: 'sensor-history-card',
+  name: 'Sensor History (SQLite)',
+  description: "Historique long terme d'un capteur (SQLite), façon Domoticz.",
+});
+
 console.info('%c sensor-history-card chargée ✓', 'color:#4fc3f7;font-weight:bold;');
