@@ -1,0 +1,858 @@
+/**
+ * sensor-history-card.js
+ * Carte Lovelace custom — Historique capteur longue durée
+ *
+ * Configuration YAML :
+ *   type: custom:sensor-history-card
+ *   entity: sensor.temperature_entree
+ *   name: Température Entrée
+ *   unit: °C
+ */
+
+if (!window.Chart) {
+  const script = document.createElement('script');
+  script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js';
+  document.head.appendChild(script);
+}
+
+const MONTHS_FR    = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+const MONTHS_SHORT = ['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
+const DAYS_FR      = ['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+
+
+
+// ─────────────────────────────────────────────────────────────────────────────
+const TEMPLATE = `
+<style>
+  :host { display:block; font-family:'Segoe UI',system-ui,sans-serif; }
+  .card {
+    background: linear-gradient(160deg,#0d1b2a 0%,#1a2744 60%,#0f2233 100%);
+    border-radius:12px; overflow:hidden; color:#e0eaff;
+    box-shadow:0 8px 32px rgba(0,0,0,0.5);
+  }
+  /* Header */
+  .header {
+    padding:16px 20px 12px; border-bottom:1px solid rgba(255,255,255,0.07);
+    display:flex; justify-content:space-between; align-items:flex-start;
+    flex-wrap:wrap; gap:8px;
+  }
+  .header-left h2 { margin:0 0 4px; font-size:1.2rem; font-weight:600; color:#fff; }
+  .header-meta    { font-size:0.78rem; color:#7eb8d4; line-height:1.6; }
+  .header-meta span { display:block; }
+  .header-right   { display:flex; align-items:center; gap:8px; }
+  .year-label     { font-size:0.85rem; color:#7eb8d4; }
+  .year-select {
+    background:rgba(255,255,255,0.1); border:1px solid rgba(255,255,255,0.2);
+    color:#fff; border-radius:6px; padding:4px 8px; font-size:0.9rem; cursor:pointer;
+  }
+  .year-select option { background:#1a2744; }
+
+  /* Breadcrumb */
+  .breadcrumb {
+    padding:8px 20px; background:rgba(0,0,0,0.2);
+    display:flex; align-items:center; gap:8px; font-size:0.82rem;
+  }
+  .breadcrumb-back {
+    background:rgba(79,195,247,0.15); border:1px solid rgba(79,195,247,0.3);
+    color:#4fc3f7; border-radius:6px; padding:4px 10px; cursor:pointer;
+    font-size:0.8rem; transition:background 0.2s;
+  }
+  .breadcrumb-back:hover { background:rgba(79,195,247,0.3); }
+  .breadcrumb-sep  { color:#3a5a70; }
+  .breadcrumb-curr { color:#c0e0f0; font-weight:500; }
+
+  /* Tabs */
+  .tabs {
+    display:flex; border-bottom:1px solid rgba(255,255,255,0.07);
+    padding:0 20px; gap:4px;
+  }
+  .tab {
+    padding:10px 16px; font-size:0.82rem; color:#7eb8d4; cursor:pointer;
+    border-bottom:2px solid transparent; transition:all 0.2s; white-space:nowrap;
+  }
+  .tab:hover { color:#c0e0f0; }
+  .tab.active { color:#4fc3f7; border-bottom-color:#4fc3f7; font-weight:600; }
+
+  /* Content */
+  .content { padding:16px 20px 20px; }
+
+  /* Stats bar */
+  .stats-bar { display:flex; gap:12px; margin-bottom:16px; flex-wrap:wrap; }
+  .stat-chip {
+    background:rgba(255,255,255,0.06); border:1px solid rgba(255,255,255,0.1);
+    border-radius:8px; padding:7px 12px; display:flex; flex-direction:column; gap:2px;
+  }
+  .stat-chip .label { font-size:0.7rem; color:#7eb8d4; text-transform:uppercase; letter-spacing:0.05em; }
+  .stat-chip .value { font-size:1rem; font-weight:700; color:#fff; }
+  .stat-chip.hot .value  { color:#ff7043; }
+  .stat-chip.cold .value { color:#4fc3f7; }
+
+  /* Table */
+  .data-table { width:100%; border-collapse:collapse; font-size:0.85rem; }
+  .data-table th {
+    background:rgba(79,195,247,0.12); color:#4fc3f7; font-weight:600;
+    text-align:right; padding:8px 12px; font-size:0.78rem;
+    text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; user-select:none;
+  }
+  .data-table th:first-child  { text-align:left; }
+  .data-table th:nth-child(2) { text-align:left; }
+  .data-table th:hover { background:rgba(79,195,247,0.2); }
+  .data-table th.sorted .sort-arrow { opacity:1; }
+  .data-table th .sort-arrow { margin-left:4px; opacity:0.4; }
+  .data-table td {
+    padding:7px 12px; text-align:right;
+    border-bottom:1px solid rgba(255,255,255,0.05); color:#c8dff0;
+  }
+  .data-table td:first-child  { text-align:right; color:#7eb8d4; font-size:0.8rem; width:1px; white-space:nowrap; }
+  .data-table td:nth-child(2) { text-align:left; color:#e0f0ff; }
+  .data-table tr:hover td     { background:rgba(255,255,255,0.04); }
+  .data-table tr:last-child td { border-bottom:none; }
+  .trend-up   { color:#ff7043; }
+  .trend-down { color:#66bb6a; }
+  .trend-same { color:#90a4ae; }
+  .month-btn {
+    background:none; border:none; cursor:pointer;
+    color:#4fc3f7; font-size:0.85rem; padding:0;
+    display:flex; align-items:center; gap:6px; white-space:nowrap;
+  }
+  .month-btn:hover { text-decoration:underline; }
+
+  /* Charts */
+  .chart-wrap  { position:relative; width:100%; height:180px; margin-bottom:24px; }
+  .chart-title { font-size:0.9rem; color:#7eb8d4; text-align:center; margin-bottom:10px; font-weight:500; }
+  canvas       { border-radius:8px; }
+
+  /* Loading */
+  .loading { display:flex; justify-content:center; align-items:center; height:100px; color:#7eb8d4; }
+  .spinner {
+    width:22px; height:22px; border:2px solid rgba(79,195,247,0.2);
+    border-top-color:#4fc3f7; border-radius:50%;
+    animation:spin 0.8s linear infinite; margin-right:10px;
+  }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  /* No data */
+  .no-data {
+    display:flex; flex-direction:column; align-items:center;
+    justify-content:center; padding:40px 20px; gap:8px;
+  }
+  .no-data-icon  { font-size:2.5rem; }
+  .no-data-title { font-size:1rem; font-weight:600; color:#c0d8e8; }
+  .no-data-sub   { font-size:0.82rem; color:#7eb8d4; text-align:center; max-width:280px; }
+</style>
+
+<div class="card">
+  <div class="header">
+    <div class="header-left">
+      <h2 id="card-title">Historique capteur</h2>
+      <div class="header-meta" id="header-meta"></div>
+    </div>
+    <div class="header-right">
+      <span class="year-label">Année :</span>
+      <select class="year-select" id="year-select"></select>
+    </div>
+  </div>
+
+  <div id="breadcrumb" style="display:none" class="breadcrumb">
+    <button class="breadcrumb-back" id="btn-back">← Retour</button>
+    <span class="breadcrumb-sep">›</span>
+    <span class="breadcrumb-curr" id="breadcrumb-label"></span>
+  </div>
+
+  <div class="tabs" id="tabs-bar">
+    <div class="tab active" data-tab="table">📋 Tableau mensuel</div>
+    <div class="tab" data-tab="bars">📊 Moyennes</div>
+    <div class="tab" data-tab="variation">📈 Variation</div>
+    <div class="tab" data-tab="compare">🔄 Comparaison</div>
+  </div>
+
+  <div class="content">
+    <div class="stats-bar" id="stats-bar"></div>
+    <div id="tab-content"></div>
+  </div>
+</div>
+`;
+
+// ─────────────────────────────────────────────────────────────────────────────
+const BAR_LABELS_PLUGIN = {
+  id: 'barLabels',
+  afterDatasetsDraw(chart) {
+    const { ctx } = chart;
+    chart.data.datasets.forEach((dataset, i) => {
+      chart.getDatasetMeta(i).data.forEach((bar, index) => {
+        const val = dataset.data[index];
+        if (val === null) return;
+        ctx.fillStyle = '#ffffff';
+        ctx.font = 'bold 10px Segoe UI,sans-serif';
+        ctx.textAlign = 'center';
+        ctx.fillText(val, bar.x, bar.y - 5);
+      });
+    });
+  }
+};
+
+// ─────────────────────────────────────────────────────────────────────────────
+class SensorHistoryCard extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: 'open' });
+    this._config      = {};
+    this._charts      = {};
+    this._data        = {};       // cache mensuel  {year: [...]}
+    this._dailyData   = {};       // cache journalier {year_month: [...]}
+    this._currentYear = new Date().getFullYear();
+    this._activeTab   = 'table';
+    this._sortCol     = 'month';
+    this._sortDir     = 1;
+    // Drill-down
+    this._drillMonth  = null;     // null = vue annuelle, 1-12 = vue mensuelle
+  }
+
+  setConfig(config) { this._config = config; }
+
+  set hass(hass) {
+    if (!this._initialized) { this._hass = hass; this._init(); }
+  }
+
+  async _init() {
+    this._initialized = true;
+    this.shadowRoot.innerHTML = TEMPLATE;
+    this._setupTabs();
+    this._setupBackBtn();
+    await this._initYearSelect();
+    await this._loadMonthly(this._currentYear);
+    this._render();
+  }
+
+  // ── Year select ───────────────────────────────────────────────────────────
+  async _initYearSelect() {
+    const sel         = this.shadowRoot.getElementById('year-select');
+    const currentYear = new Date().getFullYear();
+    let years         = [];
+    try {
+      const entity = this._config.entity || 'sensor.unknown';
+      const resp   = await fetch(`/api/sensor_history/years?entity_id=${entity}`, {
+        headers: { Authorization: `Bearer ${this._hass?.auth?.data?.access_token || ''}` }
+      });
+      if (resp.ok) years = await resp.json();
+    } catch (e) {}
+    if (!years.length) years = [currentYear];
+    if (!years.includes(currentYear)) years.unshift(currentYear);
+    years.sort((a,b) => b-a);
+    sel.innerHTML = '';
+    years.forEach(y => {
+      const opt = document.createElement('option');
+      opt.value = y; opt.textContent = y;
+      if (y === currentYear) opt.selected = true;
+      sel.appendChild(opt);
+    });
+    this._currentYear = currentYear;
+    sel.addEventListener('change', async (e) => {
+      this._currentYear = parseInt(e.target.value);
+      this._drillMonth  = null;
+      await this._loadMonthly(this._currentYear);
+      this._render();
+    });
+  }
+
+  // ── Tabs ──────────────────────────────────────────────────────────────────
+  _setupTabs() {
+    this.shadowRoot.querySelectorAll('.tab').forEach(tab => {
+      tab.addEventListener('click', () => {
+        this.shadowRoot.querySelectorAll('.tab').forEach(t => t.classList.remove('active'));
+        tab.classList.add('active');
+        this._activeTab = tab.dataset.tab;
+        this._renderTabContent();
+      });
+    });
+  }
+
+  // ── Back button ───────────────────────────────────────────────────────────
+  _setupBackBtn() {
+    this.shadowRoot.getElementById('btn-back').addEventListener('click', () => {
+      this._drillMonth = null;
+      this._render();
+    });
+  }
+
+  // ── Data loading ──────────────────────────────────────────────────────────
+  async _loadMonthly(year) {
+    try {
+      const entity = this._config.entity || 'sensor.unknown';
+      const resp   = await fetch(
+        `/api/sensor_history/monthly?entity_id=${entity}&year=${year}`,
+        { headers: { Authorization: `Bearer ${this._hass?.auth?.data?.access_token || ''}` } }
+      );
+      if (resp.ok) { this._data[year] = await resp.json(); return; }
+    } catch (e) {}
+    this._data[year] = []; // Aucune donnée en base pour cette année
+  }
+
+  async _loadDaily(year, month) {
+    const key = `${year}_${month}`;
+    if (this._dailyData[key]) return;
+    try {
+      const entity = this._config.entity || 'sensor.unknown';
+      const resp   = await fetch(
+        `/api/sensor_history/daily?entity_id=${entity}&year=${year}&month=${month}`,
+        { headers: { Authorization: `Bearer ${this._hass?.auth?.data?.access_token || ''}` } }
+      );
+      if (resp.ok) {
+        const rows = await resp.json();
+        // Enrichir avec le nom du jour
+        this._dailyData[key] = rows.map(r => {
+          const d = new Date(r.date);
+          return { ...r, day: d.getDate(), dayName: DAYS_FR[d.getDay()] };
+        });
+        return;
+      }
+    } catch (e) {}
+    this._dailyData[key] = []; // Aucune donnée en base pour ce mois
+  }
+
+  // ── Drill-down entry ──────────────────────────────────────────────────────
+  async _drillInto(monthIndex) {
+    this._drillMonth = monthIndex; // 1-based
+    const container  = this.shadowRoot.getElementById('tab-content');
+    container.innerHTML = `<div class="loading"><div class="spinner"></div> Chargement…</div>`;
+    await this._loadDaily(this._currentYear, monthIndex);
+    this._render();
+  }
+
+  // ── Main render ───────────────────────────────────────────────────────────
+  _render() {
+    const name  = this._config.name || this._config.entity || 'Capteur';
+    const crumb = this.shadowRoot.getElementById('breadcrumb');
+    const tabs  = this.shadowRoot.getElementById('tabs-bar');
+
+    if (this._drillMonth) {
+      // Vue mensuelle détaillée
+      const monthName = MONTHS_FR[this._drillMonth - 1];
+      this.shadowRoot.getElementById('card-title').textContent =
+        `${name} — ${monthName} ${this._currentYear}`;
+      this.shadowRoot.getElementById('header-meta').innerHTML = '';
+      this.shadowRoot.getElementById('breadcrumb-label').textContent =
+        `${monthName} ${this._currentYear}`;
+      crumb.style.display = 'flex';
+      tabs.style.display  = 'none';
+      this._renderDrillStats();
+      this._renderDrillContent();
+    } else {
+      // Vue annuelle
+      const data  = this._data[this._currentYear] || [];
+      const stats = this._getStats(data);
+      this.shadowRoot.getElementById('card-title').textContent =
+        `Log : ${name} ${this._currentYear}`;
+      const metaEl = this.shadowRoot.getElementById('header-meta');
+      if (stats) metaEl.innerHTML = `
+        <span>Jour le plus chaud : ${stats.hotDay.month}, ${stats.hotDay.max.toFixed(1)} ${this._config.unit||'°C'}</span>
+        <span>Jour le plus froid : ${stats.coldDay.month}, ${stats.coldDay.min.toFixed(1)} ${this._config.unit||'°C'}</span>
+      `;
+      crumb.style.display = 'none';
+      tabs.style.display  = 'flex';
+      this._renderAnnualStats(data, stats);
+      this._renderTabContent();
+    }
+  }
+
+  // ── Annual stats bar ──────────────────────────────────────────────────────
+  _getStats(data) {
+    if (!data || !data.length) return null;
+    return {
+      hotDay:  data.reduce((a,b) => b.max > a.max ? b : a),
+      coldDay: data.reduce((a,b) => b.min < a.min ? b : a),
+      yearAvg: (data.reduce((s,d) => s+d.avg, 0) / data.length).toFixed(1),
+    };
+  }
+
+  _renderAnnualStats(data, stats) {
+    const el = this.shadowRoot.getElementById('stats-bar');
+    if (!stats) { el.innerHTML=''; return; }
+    const u = this._config.unit||'°C';
+    el.innerHTML = `
+      <div class="stat-chip hot">
+        <span class="label">Max annuel</span>
+        <span class="value">${stats.hotDay.max.toFixed(1)} ${u} — ${stats.hotDay.month}</span>
+      </div>
+      <div class="stat-chip cold">
+        <span class="label">Min annuel</span>
+        <span class="value">${stats.coldDay.min.toFixed(1)} ${u} — ${stats.coldDay.month}</span>
+      </div>
+      <div class="stat-chip">
+        <span class="label">Moyenne annuelle</span>
+        <span class="value">${stats.yearAvg} ${u}</span>
+      </div>
+      <div class="stat-chip">
+        <span class="label">Mois enregistrés</span>
+        <span class="value">${data.length} / 12</span>
+      </div>
+    `;
+  }
+
+  // ── Drill stats bar ───────────────────────────────────────────────────────
+  _renderDrillStats() {
+    const key  = `${this._currentYear}_${this._drillMonth}`;
+    const data = this._dailyData[key] || [];
+    const el   = this.shadowRoot.getElementById('stats-bar');
+    if (!data.length) { el.innerHTML=''; return; }
+    const u      = this._config.unit||'°C';
+    const hotDay = data.reduce((a,b) => b.max > a.max ? b : a);
+    const cldDay = data.reduce((a,b) => b.min < a.min ? b : a);
+    const avg    = (data.reduce((s,d) => s+d.avg, 0) / data.length).toFixed(1);
+    el.innerHTML = `
+      <div class="stat-chip hot">
+        <span class="label">Jour le plus chaud</span>
+        <span class="value">${hotDay.day} ${hotDay.dayName}, ${hotDay.max.toFixed(1)} ${u}</span>
+      </div>
+      <div class="stat-chip cold">
+        <span class="label">Jour le plus froid</span>
+        <span class="value">${cldDay.day} ${cldDay.dayName}, ${cldDay.min.toFixed(1)} ${u}</span>
+      </div>
+      <div class="stat-chip">
+        <span class="label">Moyenne du mois</span>
+        <span class="value">${avg} ${u}</span>
+      </div>
+      <div class="stat-chip">
+        <span class="label">Jours enregistrés</span>
+        <span class="value">${data.length}</span>
+      </div>
+    `;
+  }
+
+  // ── Tab content dispatcher ────────────────────────────────────────────────
+  _renderTabContent() {
+    Object.values(this._charts).forEach(c => c.destroy());
+    this._charts = {};
+    const container = this.shadowRoot.getElementById('tab-content');
+    const data      = this._data[this._currentYear] || [];
+    switch (this._activeTab) {
+      case 'table':     this._renderMonthlyTable(container, data);   break;
+      case 'bars':      this._renderMonthlyBars(container, data);    break;
+      case 'variation': this._renderMonthlyVariation(container, data); break;
+      case 'compare':   this._renderCompare(container);              break;
+    }
+  }
+
+  // ── Drill content (table + bars + variation, journalier) ─────────────────
+  _renderDrillContent() {
+    Object.values(this._charts).forEach(c => c.destroy());
+    this._charts = {};
+    const key       = `${this._currentYear}_${this._drillMonth}`;
+    const data      = this._dailyData[key] || [];
+    const container = this.shadowRoot.getElementById('tab-content');
+    this._renderDailyTable(container, data);
+    // Les graphiques s'ajoutent APRÈS le tableau
+    setTimeout(() => {
+      this._renderDailyBars(data);
+      this._renderDailyVariation(data);
+    }, 50);
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  VUES ANNUELLES
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  async _renderMonthlyTable(container, data) {
+    const u = this._config.unit||'°C';
+    if (!data.length) {
+      container.innerHTML = `<div class="no-data">
+        <div class="no-data-icon">📭</div>
+        <div class="no-data-title">Aucune donnée disponible</div>
+        <div class="no-data-sub">Les données seront enregistrées à partir de ce soir à minuit.</div>
+      </div>`;
+      return;
+    }
+    const sorted = [...data].sort((a,b) => {
+      const col = this._sortCol;
+      const va = col === 'month' ? MONTHS_FR.indexOf(a.month) : a[col];
+      const vb = col === 'month' ? MONTHS_FR.indexOf(b.month) : b[col];
+      return typeof va === 'string' ? va.localeCompare(vb)*this._sortDir : (va-vb)*this._sortDir;
+    });
+    const trendIcon = (curr, prev) => {
+      if (!prev) return '<span class="trend-same">—</span>';
+      if (curr.avg > prev.avg + 0.2) return '<span class="trend-up">🔴 ▲</span>';
+      if (curr.avg < prev.avg - 0.2) return '<span class="trend-down">🟢 ▼</span>';
+      return '<span class="trend-same">⚪ =</span>';
+    };
+    const th = (col, label) => {
+      const active = this._sortCol === col ? ' sorted' : '';
+      const arr    = this._sortCol === col ? (this._sortDir > 0 ? ' ▲' : ' ▼') : ' ↕';
+      return `<th class="${active}" data-col="${col}">${label}<span class="sort-arrow">${arr}</span></th>`;
+    };
+    container.innerHTML = `
+      <table class="data-table">
+        <thead><tr>
+          ${th('month','Mois')} ${th('avg',`Avg (${u})`)}
+          ${th('min',`Min (${u})`)} ${th('max',`Max (${u})`)}
+          <th>Tendance</th>
+        </tr></thead>
+        <tbody>${sorted.map((row, i) => {
+          const prev = i > 0 ? sorted[i-1] : null;
+          const idx  = MONTHS_FR.indexOf(row.month) + 1;
+          return `<tr>
+            <td colspan="1" style="text-align:left">
+              <button class="month-btn" data-month="${idx}">
+                ▶ ${String(idx).padStart(2,'0')}. ${row.month}
+              </button>
+            </td>
+            <td>${row.avg.toFixed(1)}</td>
+            <td>${row.min.toFixed(1)}</td>
+            <td>${row.max.toFixed(1)}</td>
+            <td>${trendIcon(row, prev)}</td>
+          </tr>`;
+        }).join('')}</tbody>
+      </table>
+      <div class="chart-title" style="margin-top:24px">Variation sur l'année passée (données journalières)</div>
+      <div class="chart-wrap" style="height:220px"><canvas id="chart-yearly-trend"></canvas></div>`;
+    container.querySelectorAll('th[data-col]').forEach(th => {
+      th.addEventListener('click', () => {
+        if (this._sortCol === th.dataset.col) this._sortDir *= -1;
+        else { this._sortCol = th.dataset.col; this._sortDir = 1; }
+        this._renderTabContent();
+      });
+    });
+    container.querySelectorAll('.month-btn').forEach(btn => {
+      btn.addEventListener('click', () => this._drillInto(parseInt(btn.dataset.month)));
+    });
+    // Année glissante : 12 mois se terminant au mois courant (date du jour)
+    const today      = new Date();
+    const todayMonth = today.getMonth();   // 0-based
+    const todayYear  = today.getFullYear();
+    // Générer les 12 slots mensuels (du plus ancien au plus récent)
+    const slots = Array.from({length: 12}, (_, i) => {
+      let m = todayMonth - (11 - i);
+      let y = todayYear;
+      if (m < 0) { m += 12; y -= 1; }
+      return { monthIdx: m, year: y };
+    });
+    // Charger les données journalières de chaque slot
+    for (const slot of slots) {
+      await this._loadDaily(slot.year, slot.monthIdx + 1);
+    }
+    // Aplatir tous les jours dans l'ordre chronologique
+    const dailyPts = [];
+    for (const slot of slots) {
+      const key  = `${slot.year}_${slot.monthIdx + 1}`;
+      const days = (this._dailyData[key] || []).slice().sort((a,b) => a.day - b.day);
+      days.forEach(d => {
+        dailyPts.push({
+          label:        `${d.day} ${MONTHS_SHORT[slot.monthIdx]} ${slot.year}`,
+          monthLabel:   `${MONTHS_SHORT[slot.monthIdx]} ${slot.year}`,
+          isFirstOfMonth: d.day === 1,
+          avg: d.avg, min: d.min, max: d.max,
+        });
+      });
+    }
+    if (!dailyPts.length) return;
+    // Régression linéaire sur la moyenne journalière
+    const vn     = dailyPts.length;
+    const vsumX  = (vn*(vn-1))/2;
+    const vsumY  = dailyPts.reduce((s,p)=>s+p.avg,0);
+    const vsumXY = dailyPts.reduce((s,p,i)=>s+i*p.avg,0);
+    const vsumX2 = dailyPts.reduce((s,_,i)=>s+i*i,0);
+    const slope  = (vn*vsumXY - vsumX*vsumY) / (vn*vsumX2 - vsumX*vsumX);
+    const interc = (vsumY - slope*vsumX) / vn;
+    const trend  = dailyPts.map((_,i) => parseFloat((slope*i+interc).toFixed(1)));
+    requestAnimationFrame(() => {
+      const ctx = this.shadowRoot.getElementById('chart-yearly-trend')?.getContext('2d');
+      if (!ctx) return;
+      this._charts.yearlyTrend = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: dailyPts.map(p => p.label),
+          datasets: [
+            { label:`Max (${u})`, data: dailyPts.map(p=>parseFloat(p.max.toFixed(1))),
+              borderColor:'rgba(79,195,247,0.45)', backgroundColor:'rgba(79,195,247,0.1)',
+              borderWidth:1, pointRadius:0, tension:0.3, fill:'+1' },
+            { label:`Avg (${u})`, data: dailyPts.map(p=>parseFloat(p.avg.toFixed(1))),
+              borderColor:'#c6e234', backgroundColor:'transparent',
+              borderWidth:2, pointRadius:0, tension:0.3, fill:false },
+            { label:`Min (${u})`, data: dailyPts.map(p=>parseFloat(p.min.toFixed(1))),
+              borderColor:'rgba(79,195,247,0.45)', backgroundColor:'rgba(79,195,247,0.1)',
+              borderWidth:1, pointRadius:0, tension:0.3, fill:false },
+            { label:'Tendance', data: trend,
+              borderColor:'rgba(200,200,200,0.45)', backgroundColor:'transparent',
+              borderWidth:1.5, borderDash:[5,4], pointRadius:0, tension:0, fill:false }
+          ]
+        },
+        options: {
+          responsive:true, maintainAspectRatio:false,
+          interaction:{ mode:'index', intersect:false },
+          plugins:{
+            legend:{ labels:{color:'#7eb8d4',font:{size:11},boxWidth:16} },
+            tooltip:{ callbacks:{
+              title: items => items[0]?.label || '',
+              label: c=>` ${c.dataset.label}: ${c.raw} ${u}`
+            }}
+          },
+          scales:{
+            x:{
+              ticks:{
+                color:'#7eb8d4', font:{size:10}, maxRotation:0,
+                callback: (_, i) => dailyPts[i]?.isFirstOfMonth ? dailyPts[i].monthLabel : ''
+              },
+              grid:{color:'rgba(255,255,255,0.05)'}
+            },
+            y:{ ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+          }
+        }
+      });
+    });
+  }
+
+  _renderMonthlyBars(container, data) {
+    const u     = this._config.unit||'°C';
+    const maxAvg = Math.max(...data.map(d => d.avg));
+    const now    = new Date();
+    container.innerHTML = `
+      <div class="chart-title">Température Moyenne par Mois</div>
+      <div class="chart-wrap"><canvas id="chart-bars"></canvas></div>`;
+    requestAnimationFrame(() => {
+      const ctx = this.shadowRoot.getElementById('chart-bars')?.getContext('2d');
+      if (!ctx) return;
+      this._charts.bars = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: data.map(d => `${d.monthShort} ${d.year}`),
+          datasets: [{
+            data: data.map(d => parseFloat(d.avg.toFixed(1))),
+            backgroundColor: data.map((d,i) => {
+              if (d.avg === maxAvg) return '#ef5350';
+              if (i === now.getMonth() && d.year === now.getFullYear()) return '#1565c0';
+              return '#29b6f6';
+            }),
+            borderRadius: 4, borderSkipped: false,
+          }]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          plugins: { legend: {display:false},
+            tooltip: { callbacks: { label: c => ` ${c.raw} ${u}` } } },
+          scales: {
+            x: { ticks: {color:'#7eb8d4',font:{size:11}}, grid: {color:'rgba(255,255,255,0.05)'} },
+            y: { ticks: {color:'#7eb8d4', callback: v=>`${v}°`}, grid: {color:'rgba(255,255,255,0.07)'} }
+          },
+          onClick: (e, els) => {
+            if (els.length) this._drillInto(MONTHS_FR.indexOf(data[els[0].index].month) + 1);
+          }
+        },
+        plugins: [BAR_LABELS_PLUGIN]
+      });
+    });
+  }
+
+  _renderMonthlyVariation(container, data) {
+    const u = this._config.unit||'°C';
+    container.innerHTML = `
+      <div class="chart-title">Temperature Variation — Min / Moy / Max</div>
+      <div class="chart-wrap"><canvas id="chart-var"></canvas></div>`;
+    requestAnimationFrame(() => {
+      const ctx = this.shadowRoot.getElementById('chart-var')?.getContext('2d');
+      if (!ctx) return;
+      this._charts.variation = new Chart(ctx, {
+        type: 'line',
+        data: {
+          labels: data.map(d => `${d.monthShort} ${d.year}`),
+          datasets: [
+            { label:`Max (${u})`, data: data.map(d=>parseFloat(d.max.toFixed(1))),
+              borderColor:'rgba(79,195,247,0.6)', backgroundColor:'rgba(38,166,154,0.25)',
+              borderWidth:2, pointBackgroundColor:'#4fc3f7', pointRadius:4, fill:'+1', tension:0.4 },
+            { label:`Avg (${u})`, data: data.map(d=>parseFloat(d.avg.toFixed(1))),
+              borderColor:'#c6e234', backgroundColor:'transparent',
+              borderWidth:2.5, pointBackgroundColor:'#c6e234', pointRadius:4, fill:false, tension:0.4 },
+            { label:`Min (${u})`, data: data.map(d=>parseFloat(d.min.toFixed(1))),
+              borderColor:'rgba(79,195,247,0.4)', backgroundColor:'rgba(38,166,154,0.1)',
+              borderWidth:2, pointBackgroundColor:'#4fc3f7', pointRadius:4, fill:'-1', tension:0.4 }
+          ]
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false,
+          interaction: { mode:'index', intersect:false },
+          plugins: {
+            legend: { labels: {color:'#7eb8d4',font:{size:11},boxWidth:16} },
+            tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.raw} ${u}` } }
+          },
+          scales: {
+            x: { ticks:{color:'#7eb8d4',font:{size:11}}, grid:{color:'rgba(255,255,255,0.05)'} },
+            y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+          }
+        }
+      });
+    });
+  }
+
+  async _renderCompare(container) {
+    container.innerHTML = `<div class="loading"><div class="spinner"></div> Chargement…</div>`;
+    const years = [this._currentYear, this._currentYear-1, this._currentYear-2];
+    for (const y of years) { if (!this._data[y]) await this._loadMonthly(y); }
+    const u      = this._config.unit||'°C';
+    const colors = ['#4fc3f7','#ffca28','#ef9a9a'];
+    container.innerHTML = `
+      <div class="chart-title">Comparaison — ${years.join(' / ')}</div>
+      <div class="chart-wrap"><canvas id="chart-cmp"></canvas></div>`;
+    requestAnimationFrame(() => {
+      const ctx = this.shadowRoot.getElementById('chart-cmp')?.getContext('2d');
+      if (!ctx) return;
+      this._charts.compare = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels: MONTHS_SHORT,
+          datasets: years.map((y,i) => ({
+            label: String(y),
+            data: MONTHS_SHORT.map((_,mi) => {
+              const d = (this._data[y]||[]).find(r => MONTHS_FR.indexOf(r.month) === mi);
+              return d ? parseFloat(d.avg.toFixed(1)) : null;
+            }),
+            backgroundColor: colors[i], borderRadius: 3,
+          }))
+        },
+        options: {
+          responsive: true, maintainAspectRatio: false, interaction: {mode:'index'},
+          plugins: {
+            legend: { labels:{color:'#7eb8d4',font:{size:11}} },
+            tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.raw} ${u}` } }
+          },
+          scales: {
+            x: { ticks:{color:'#7eb8d4',font:{size:11}}, grid:{color:'rgba(255,255,255,0.05)'} },
+            y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+          }
+        }
+      });
+    });
+  }
+
+  // ═══════════════════════════════════════════════════════════════════════════
+  //  VUES JOURNALIÈRES (drill-down)
+  // ═══════════════════════════════════════════════════════════════════════════
+
+  _renderDailyTable(container, data) {
+    const u = this._config.unit||'°C';
+    if (!data.length) {
+      container.innerHTML = `<div class="no-data">
+        <div class="no-data-icon">📭</div>
+        <div class="no-data-title">Aucune donnée pour ce mois</div>
+        <div class="no-data-sub">Ce mois n'a pas encore été enregistré en base.</div>
+      </div>`;
+      return;
+    }
+    const trendIcon = (curr, prev) => {
+      if (!prev) return '<span class="trend-same">—</span>';
+      if (curr.avg > prev.avg + 0.1) return '<span class="trend-up">🔴 ▲</span>';
+      if (curr.avg < prev.avg - 0.1) return '<span class="trend-down">🟢 ▼</span>';
+      return '<span class="trend-same">⚪ =</span>';
+    };
+    container.innerHTML = `
+      <table class="data-table" style="margin-bottom:20px">
+        <thead><tr>
+          <th style="text-align:right">#</th>
+          <th style="text-align:left">Jour</th>
+          <th>Avg (${u})</th><th>Min (${u})</th><th>Max (${u})</th>
+          <th>Tendance</th>
+        </tr></thead>
+        <tbody>${data.map((row, i) => `
+          <tr>
+            <td>${row.day}</td>
+            <td style="text-align:left">${row.dayName}</td>
+            <td>${row.avg.toFixed(1)}</td>
+            <td>${row.min.toFixed(1)}</td>
+            <td>${row.max.toFixed(1)}</td>
+            <td>${trendIcon(row, i>0 ? data[i-1] : null)}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+      <div class="chart-title" id="daily-bars-title">Average Temperature</div>
+      <div class="chart-wrap"><canvas id="chart-daily-bars"></canvas></div>
+      <div class="chart-title" style="margin-top:16px">Temperature Variation</div>
+      <div class="chart-wrap"><canvas id="chart-daily-var"></canvas></div>
+    `;
+  }
+
+  _renderDailyBars(data) {
+    const u           = this._config.unit||'°C';
+    const month       = this._drillMonth;
+    const year        = this._currentYear;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const dataMap     = {};
+    data.forEach(d => { dataMap[d.day] = d; });
+    const allDays     = Array.from({length: daysInMonth}, (_, i) => i + 1);
+    const avgs        = allDays.map(day => dataMap[day] ? parseFloat(dataMap[day].avg.toFixed(1)) : null);
+    const validAvgs   = avgs.filter(v => v !== null);
+    const maxAvg      = validAvgs.length ? Math.max(...validAvgs) : null;
+    const minAvg      = validAvgs.length ? Math.min(...validAvgs) : null;
+    const ctx         = this.shadowRoot.getElementById('chart-daily-bars')?.getContext('2d');
+    if (!ctx) return;
+    this._charts.dailyBars = new Chart(ctx, {
+      type: 'bar',
+      data: {
+        labels: allDays.map(day => `${day} ${MONTHS_SHORT[month-1]}`),
+        datasets: [{
+          data: avgs,
+          backgroundColor: avgs.map(v => {
+            if (v === null) return 'transparent';
+            if (v === maxAvg) return '#ef5350';
+            if (v === minAvg) return '#1565c0';
+            return '#29b6f6';
+          }),
+          borderRadius: 3, borderSkipped: false,
+        }]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        plugins: { legend:{display:false},
+          tooltip: { callbacks: { label: c => c.raw !== null ? ` ${c.raw} ${u}` : ' Pas de données' } } },
+        scales: {
+          x: { ticks:{color:'#7eb8d4',font:{size:10},maxRotation:45}, grid:{color:'rgba(255,255,255,0.05)'} },
+          y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+        }
+      },
+      plugins: [BAR_LABELS_PLUGIN]
+    });
+  }
+
+  _renderDailyVariation(data) {
+    const u           = this._config.unit||'°C';
+    const month       = this._drillMonth;
+    const year        = this._currentYear;
+    const daysInMonth = new Date(year, month, 0).getDate();
+    const dataMap     = {};
+    data.forEach(d => { dataMap[d.day] = d; });
+    const allDays     = Array.from({length: daysInMonth}, (_, i) => i + 1);
+    const allData     = allDays.map(day => dataMap[day] || null);
+    const ctx = this.shadowRoot.getElementById('chart-daily-var')?.getContext('2d');
+    if (!ctx) return;
+    const labels = allDays.map(day => `${day} ${MONTHS_SHORT[month-1]}`);
+    this._charts.dailyVar = new Chart(ctx, {
+      type: 'line',
+      data: {
+        labels,
+        datasets: [
+          { label:`Max (${u})`, data: allData.map(d=>d?d.max:null),
+            borderColor:'rgba(79,195,247,0.6)', backgroundColor:'rgba(38,166,154,0.25)',
+            borderWidth:2, pointBackgroundColor:'#4fc3f7', pointRadius:4, fill:'+1', tension:0.4, spanGaps:false },
+          { label:`Avg (${u})`, data: allData.map(d=>d?d.avg:null),
+            borderColor:'#c6e234', backgroundColor:'transparent',
+            borderWidth:2.5, pointBackgroundColor:'#c6e234', pointRadius:4, fill:false, tension:0.4, spanGaps:false },
+          { label:`Min (${u})`, data: allData.map(d=>d?d.min:null),
+            borderColor:'rgba(79,195,247,0.4)', backgroundColor:'rgba(38,166,154,0.1)',
+            borderWidth:2, pointBackgroundColor:'#4fc3f7', pointRadius:4, fill:'-1', tension:0.4, spanGaps:false }
+        ]
+      },
+      options: {
+        responsive: true, maintainAspectRatio: false,
+        interaction: { mode:'index', intersect:false },
+        plugins: {
+          legend: { labels:{color:'#7eb8d4',font:{size:11},boxWidth:16} },
+          tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.raw} ${u}` } }
+        },
+        scales: {
+          x: { ticks:{color:'#7eb8d4',font:{size:10},maxRotation:45}, grid:{color:'rgba(255,255,255,0.05)'} },
+          y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+        }
+      }
+    });
+  }
+
+  getCardSize() { return 8; }
+}
+
+customElements.define('sensor-history-card', SensorHistoryCard);
+console.info('%c sensor-history-card chargée ✓', 'color:#4fc3f7;font-weight:bold;');

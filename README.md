@@ -1,0 +1,211 @@
+# sensor-history-card
+
+Carte Lovelace custom pour Home Assistant — historique longue durée d'un capteur.
+Reproduit les graphiques de Domoticz (tableau mensuel, barres, courbe variation, comparaison N vs N-1).
+
+## Architecture
+
+```
+Capteur HA  →  custom_component Python  →  SQLite  →  Carte Lovelace JS
+(entity)       (enregistre min/max/avg      (config/     (4 vues graphiques
+                chaque jour + flush          sensor_       + drill-down
+                horaire de sécurité)         history.db)   journalier)
+```
+
+## Installation
+
+### 1. Backend Python (custom_component)
+
+Copier le dossier `custom_components/sensor_history/` dans votre dossier de configuration HA :
+
+```
+config/
+  custom_components/
+    sensor_history/
+      __init__.py
+      manifest.json
+```
+
+Ajouter dans `configuration.yaml` :
+
+```yaml
+sensor_history:
+  sensors:
+    - entity_id: sensor.temperature_entree
+      name: Température Entrée
+    - entity_id: sensor.temperature_exterieure
+      name: Température Extérieure
+```
+
+### 2. Carte Lovelace
+
+Copier `sensor-history-card.js` dans `config/www/community/sensor-history-card/sensor-history-card.js`.
+
+Ajouter dans les ressources Lovelace (Paramètres → Tableaux de bord → ⋮ → Ressources) :
+
+```
+/local/community/sensor-history-card/sensor-history-card.js
+```
+
+Type : **Module JavaScript**
+
+### 3. Redémarrer Home Assistant
+
+### 4. Ajouter la carte
+
+Dans votre tableau de bord, ajouter une carte manuelle :
+
+```yaml
+type: custom:sensor-history-card
+entity: sensor.temperature_entree
+name: Température Entrée
+unit: °C
+```
+
+---
+
+## Base de données SQLite
+
+Le fichier `sensor_history.db` est créé automatiquement dans `config/` au premier démarrage.
+
+### Table `daily_stats`
+
+```sql
+CREATE TABLE daily_stats (
+  entity_id  TEXT,
+  date       TEXT,        -- 'YYYY-MM-DD'
+  min_val    REAL,        -- minimum du jour
+  max_val    REAL,        -- maximum du jour
+  avg_val    REAL,        -- moyenne du jour
+  sample_cnt INTEGER,     -- nombre de mesures enregistrées
+  PRIMARY KEY (entity_id, date)
+);
+```
+
+### Stratégie de sauvegarde
+
+| Moment | Action |
+|---|---|
+| À chaque changement d'état du capteur | Valeur ajoutée au buffer RAM |
+| Toutes les heures (`:00:30`) | Flush partiel → SQLite mis à jour, buffer conservé |
+| À `00h01` chaque nuit | Flush final du jour → SQLite, buffer vidé |
+| Au démarrage de HA | Reprise des stats du jour depuis SQLite (protection contre perte de données) |
+
+> La perte de données maximale en cas de redémarrage inopiné est de **1 heure**.
+
+---
+
+## API REST
+
+Le composant expose 5 endpoints authentifiés (token longue durée requis).
+
+> **Créer un token** : Profil HA → Jetons d'accès longue durée → Créer un jeton
+
+### GET — Lecture
+
+| Endpoint | Paramètres | Description |
+|---|---|---|
+| `/api/sensor_history/years` | `entity_id` | Années disponibles en base |
+| `/api/sensor_history/monthly` | `entity_id`, `year` | Stats min/max/avg par mois |
+| `/api/sensor_history/daily` | `entity_id`, `year`, `month` | Stats min/max/avg par jour |
+
+**Exemples :**
+```bash
+# Années disponibles
+curl -H "Authorization: Bearer TOKEN" \
+  "http://[IP-HA]:8123/api/sensor_history/years?entity_id=sensor.temperature_entree"
+
+# Stats mensuelles 2026
+curl -H "Authorization: Bearer TOKEN" \
+  "http://[IP-HA]:8123/api/sensor_history/monthly?entity_id=sensor.temperature_entree&year=2026"
+
+# Stats journalières mars 2026
+curl -H "Authorization: Bearer TOKEN" \
+  "http://[IP-HA]:8123/api/sensor_history/daily?entity_id=sensor.temperature_entree&year=2026&month=3"
+```
+
+### PATCH — Correction d'une valeur
+
+Permet de corriger `min`, `max` et/ou `avg` d'une journée existante.
+Seuls les champs fournis sont mis à jour.
+
+```bash
+curl -X PATCH \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"entity_id": "sensor.temperature_entree", "date": "2026-03-29", "max": 14.5}' \
+  "http://[IP-HA]:8123/api/sensor_history/daily"
+```
+
+Retourne la ligne corrigée :
+```json
+{"date": "2026-03-29", "min": 10.3, "max": 14.5, "avg": 11.05, "samples": 48}
+```
+
+### POST — Flush manuel
+
+Force l'écriture immédiate du buffer RAM vers SQLite sans attendre l'heure suivante.
+
+```bash
+# Flush d'un capteur spécifique
+curl -X POST \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"entity_id": "sensor.temperature_entree"}' \
+  "http://[IP-HA]:8123/api/sensor_history/flush"
+
+# Flush de tous les capteurs
+curl -X POST \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{}' \
+  "http://[IP-HA]:8123/api/sensor_history/flush"
+```
+
+---
+
+## Vues disponibles
+
+### Vue annuelle
+
+| Onglet | Description |
+|---|---|
+| 📋 Tableau mensuel | Min / Moy / Max par mois + tendance, tri par colonne |
+| 📊 Moyennes | Graphique barres (rouge = mois le plus chaud, bleu = mois en cours) |
+| 📈 Variation | Courbe avec zone ombrée min/max et ligne moyenne |
+| 🔄 Comparaison | Comparaison des moyennes sur 3 années côte à côte |
+
+### Drill-down mensuel
+
+Clic sur un mois (tableau ou graphique barres) → vue détaillée du mois :
+- Fil d'Ariane avec bouton **← Retour**
+- Stats du mois (jour le plus chaud, plus froid, moyenne)
+- Tableau journalier : numéro, nom du jour, avg/min/max, tendance
+- Graphique barres journalier
+- Courbe de variation journalière min/max/avg
+
+---
+
+## Logs HA
+
+Pour vérifier que le composant fonctionne correctement :
+
+**Paramètres → Système → Journaux** → rechercher `sensor_history`
+
+Messages attendus :
+```
+sensor_history: base initialisée → /config/sensor_history.db
+sensor_history: surveillance active pour ['sensor.temperature_entree']
+sensor_history: flush horaire → 2026-03-29
+sensor_history: flush minuit → 2026-03-29
+```
+
+---
+
+## Feuille de route
+
+- [ ] Importer l'historique existant de HA (base `recorder.db`)
+- [ ] Vue détail journalier heure par heure
+- [ ] Export CSV
+- [ ] Support multi-capteurs sur un même graphique
+- [ ] Alertes (seuil min/max dépassé)

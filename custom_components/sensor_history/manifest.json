@@ -1,0 +1,11 @@
+{
+  "domain": "sensor_history",
+  "name": "Sensor History (SQLite)",
+  "version": "1.0.0",
+  "documentation": "https://github.com/jpthony/sensor-history",
+  "issue_tracker": "https://github.com/jpthony/sensor-history/issues",
+  "dependencies": [],
+  "codeowners": ["@jpthony"],
+  "requirements": [],
+  "iot_class": "local_push"
+}
