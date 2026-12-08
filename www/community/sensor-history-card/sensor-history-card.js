@@ -65,10 +65,10 @@ const I18N = {
     errorSub: "Vérifiez que le jeton d'accès longue durée de la carte est valide et que Home Assistant répond.",
     chartUnavailable: 'Graphique indisponible — bibliothèque de graphiques non chargée (vérifiez votre connexion).',
     noDataPoint: 'Pas de données',
-    chartMonthlyAvg: 'Température Moyenne par Mois',
-    chartMonthlyVar: 'Variation de température — Min / Moy / Max',
+    chartMonthlyAvg: 'Moyenne par mois',
+    chartMonthlyVar: 'Variation — Min / Moy / Max',
     chartYearlyTrend: "Variation sur l'année passée (données journalières)",
-    chartCompare: 'Comparaison', chartDailyAvg: 'Température moyenne', chartDailyVar: 'Variation de température',
+    chartCompare: 'Comparaison', chartDailyAvg: 'Moyenne', chartDailyVar: 'Variation',
     trendLabel: 'Tendance',
     settingsSensor: 'Capteur', settingsEntityId: 'Entity ID', settingsBackup: 'Sauvegarde',
     settingsBackupDesc: "Télécharge une copie de la base SQLite complète (tous les capteurs suivis, toutes les années). Les mesures de l'heure en cours sont enregistrées avant le téléchargement.",
@@ -100,10 +100,10 @@ const I18N = {
     errorSub: "Check that the card's long-lived access token is valid and that Home Assistant is responding.",
     chartUnavailable: 'Chart unavailable — charting library failed to load (check your connection).',
     noDataPoint: 'No data',
-    chartMonthlyAvg: 'Average Temperature by Month',
-    chartMonthlyVar: 'Temperature Variation — Min / Avg / Max',
+    chartMonthlyAvg: 'Average by Month',
+    chartMonthlyVar: 'Variation — Min / Avg / Max',
     chartYearlyTrend: 'Variation over the past year (daily data)',
-    chartCompare: 'Comparison', chartDailyAvg: 'Average temperature', chartDailyVar: 'Temperature variation',
+    chartCompare: 'Comparison', chartDailyAvg: 'Average', chartDailyVar: 'Variation',
     trendLabel: 'Trend',
     settingsSensor: 'Sensor', settingsEntityId: 'Entity ID', settingsBackup: 'Backup',
     settingsBackupDesc: "Downloads a copy of the complete SQLite database (all tracked sensors, all years). The current hour's readings are saved before the download.",
@@ -838,7 +838,7 @@ class SensorHistoryCard extends HTMLElement {
               },
               grid:{color:'rgba(255,255,255,0.05)'}
             },
-            y:{ ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+            y:{ ticks:{color:'#7eb8d4',callback:v=>`${v}${u}`}, grid:{color:'rgba(255,255,255,0.07)'} }
           }
         }
       });
@@ -876,7 +876,7 @@ class SensorHistoryCard extends HTMLElement {
             tooltip: { callbacks: { label: c => ` ${c.raw} ${u}` } } },
           scales: {
             x: { ticks: {color:'#7eb8d4',font:{size:11}}, grid: {color:'rgba(255,255,255,0.05)'} },
-            y: { ticks: {color:'#7eb8d4', callback: v=>`${v}°`}, grid: {color:'rgba(255,255,255,0.07)'} }
+            y: { ticks: {color:'#7eb8d4', callback: v=>`${v}${u}`}, grid: {color:'rgba(255,255,255,0.07)'} }
           },
           onClick: (e, els) => {
             if (els.length) this._drillInto(MONTHS_FR.indexOf(data[els[0].index].month) + 1);
@@ -922,7 +922,7 @@ class SensorHistoryCard extends HTMLElement {
           },
           scales: {
             x: { ticks:{color:'#7eb8d4',font:{size:11}}, grid:{color:'rgba(255,255,255,0.05)'} },
-            y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+            y: { ticks:{color:'#7eb8d4',callback:v=>`${v}${u}`}, grid:{color:'rgba(255,255,255,0.07)'} }
           }
         }
       });
@@ -966,7 +966,7 @@ class SensorHistoryCard extends HTMLElement {
           },
           scales: {
             x: { ticks:{color:'#7eb8d4',font:{size:11}}, grid:{color:'rgba(255,255,255,0.05)'} },
-            y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+            y: { ticks:{color:'#7eb8d4',callback:v=>`${v}${u}`}, grid:{color:'rgba(255,255,255,0.07)'} }
           }
         }
       });
@@ -1051,7 +1051,7 @@ class SensorHistoryCard extends HTMLElement {
           tooltip: { callbacks: { label: c => c.raw !== null ? ` ${c.raw} ${u}` : ` ${this._t('noDataPoint')}` } } },
         scales: {
           x: { ticks:{color:'#7eb8d4',font:{size:10},maxRotation:45}, grid:{color:'rgba(255,255,255,0.05)'} },
-          y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+          y: { ticks:{color:'#7eb8d4',callback:v=>`${v}${u}`}, grid:{color:'rgba(255,255,255,0.07)'} }
         }
       },
       plugins: [BAR_LABELS_PLUGIN]
@@ -1097,7 +1097,7 @@ class SensorHistoryCard extends HTMLElement {
         },
         scales: {
           x: { ticks:{color:'#7eb8d4',font:{size:10},maxRotation:45}, grid:{color:'rgba(255,255,255,0.05)'} },
-          y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
+          y: { ticks:{color:'#7eb8d4',callback:v=>`${v}${u}`}, grid:{color:'rgba(255,255,255,0.07)'} }
         }
       }
     });
