@@ -191,6 +191,12 @@ Three corner sizes cover everything: 12px on the outer card (`xl`), 6–8px on c
 - Line charts always separate Max/Avg/Min into Beacon Cyan (max, with a translucent cyan fill to the average), Reactor Lime (avg, no fill), Beacon Cyan again at lower opacity (min, filling down to average) — the lime line is the only series that never gets a fill.
 - Axis ticks and gridlines are Pale Sky text on near-invisible (5–7%-alpha) white gridlines.
 
+### Settings
+- A fifth tab (`⚙️ Paramètres`), annual view only — hidden during drill-down like every other tab.
+- Info rows pair a Label-style key (Pale Sky, uppercase) with a Frost Bright value, separated from the action area by a single hairline (`.settings-divider`), per the Flat Interior Rule.
+- **Primary action button** reuses the Breadcrumb back-button's exact visual language (Beacon Cyan text on a 15%-alpha cyan fill, 6px radius, 30%-alpha on hover) rather than inventing a new button style — the system's one "button" treatment, now used for a second real action.
+- Action feedback is a short status line below the button: Trend Green for success, Hot Coral for failure — reusing the existing trend-color vocabulary instead of introducing new semantic colors for success/error.
+
 ### Loading / Empty States
 - **Loading:** a 22px spinning ring (Beacon Cyan arc on a 20%-alpha cyan track, 0.8s linear spin) beside "Chargement…" in Pale Sky.
 - **Empty:** a centered emoji icon, a Frost-toned title, and a Pale Sky explanatory line — never a bare blank panel.

@@ -333,6 +333,7 @@ class SensorHistoryView(HomeAssistantView):
     GET   /api/sensor_history/monthly?entity_id=...&year=...
     GET   /api/sensor_history/daily?entity_id=...&year=...&month=...
     GET   /api/sensor_history/years?entity_id=...
+    GET   /api/sensor_history/backup  → télécharge une copie de la base SQLite (flush préalable)
     PATCH /api/sensor_history/daily  {"entity_id":..,"date":"YYYY-MM-DD","min":..,"max":..,"avg":..}
     POST  /api/sensor_history/flush  {"entity_id":..}
     POST  /api/sensor_history/purge  {"entity_id":..}  ← vide buffer + supprime ligne du jour
@@ -345,11 +346,21 @@ class SensorHistoryView(HomeAssistantView):
         self._recorder = recorder
 
     async def get(self, request: web.Request, action: str) -> web.Response:
+        hass: HomeAssistant = request.app["hass"]
+
+        if action == "backup":
+            # Flush du buffer en cours pour inclure les données du jour dans la sauvegarde
+            await hass.async_add_executor_job(self._recorder.flush_now, None)
+            filename = f"sensor_history-{date.today().isoformat()}.db"
+            return web.FileResponse(
+                path=self._recorder.db_path,
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
+
         params    = request.rel_url.query
         entity_id = params.get("entity_id", "")
         if not entity_id:
             return self.json_message("entity_id manquant", status_code=400)
-        hass: HomeAssistant = request.app["hass"]
 
         if action == "monthly":
             year = int(params.get("year", date.today().year))

@@ -72,7 +72,7 @@ const TEMPLATE = `
 
   /* Tabs */
   .tabs {
-    display:flex; border-bottom:1px solid rgba(255,255,255,0.07);
+    display:flex; flex-wrap:wrap; border-bottom:1px solid rgba(255,255,255,0.07);
     padding:0 20px; gap:4px;
   }
   .tab {
@@ -130,11 +130,31 @@ const TEMPLATE = `
   .chart-title { font-size:0.9rem; color:#7eb8d4; text-align:center; margin-bottom:10px; font-weight:500; }
   canvas       { border-radius:8px; }
 
+  /* Settings */
+  .settings-panel { display:flex; flex-direction:column; gap:12px; }
+  .settings-row { display:flex; justify-content:space-between; align-items:center; font-size:0.85rem; }
+  .settings-row--stack { flex-direction:column; align-items:flex-start; gap:8px; }
+  .settings-label { color:#7eb8d4; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; }
+  .settings-value { color:#e0f0ff; }
+  .settings-sub { color:#7eb8d4; font-size:0.82rem; max-width:420px; }
+  .settings-divider { height:1px; background:rgba(255,255,255,0.07); margin:4px 0; }
+  .settings-btn {
+    background:rgba(79,195,247,0.15); border:1px solid rgba(79,195,247,0.3);
+    color:#4fc3f7; border-radius:6px; padding:8px 14px; cursor:pointer;
+    font-size:0.85rem; transition:background 0.2s;
+  }
+  .settings-btn:hover:not(:disabled) { background:rgba(79,195,247,0.3); }
+  .settings-btn:disabled { opacity:0.6; cursor:default; }
+  .settings-status { font-size:0.8rem; }
+  .settings-status--ok    { color:#66bb6a; }
+  .settings-status--error { color:#ff7043; }
+
   /* Focus */
   .year-select:focus-visible,
   .breadcrumb-back:focus-visible,
   .tab:focus-visible,
   .month-btn:focus-visible,
+  .settings-btn:focus-visible,
   .data-table th[tabindex]:focus-visible {
     outline:2px solid #4fc3f7; outline-offset:2px;
   }
@@ -180,6 +200,7 @@ const TEMPLATE = `
     <div class="tab" data-tab="bars" role="tab" aria-selected="false" tabindex="-1">📊 Moyennes</div>
     <div class="tab" data-tab="variation" role="tab" aria-selected="false" tabindex="-1">📈 Variation</div>
     <div class="tab" data-tab="compare" role="tab" aria-selected="false" tabindex="-1">🔄 Comparaison</div>
+    <div class="tab" data-tab="settings" role="tab" aria-selected="false" tabindex="-1">⚙️ Paramètres</div>
   </div>
 
   <div class="content">
@@ -498,7 +519,63 @@ class SensorHistoryCard extends HTMLElement {
       case 'bars':      this._renderMonthlyBars(container, data);    break;
       case 'variation': this._renderMonthlyVariation(container, data); break;
       case 'compare':   this._renderCompare(container);              break;
+      case 'settings':  this._renderSettings(container);             break;
     }
+  }
+
+  _renderSettings(container) {
+    const entity = this._config.entity || 'sensor.unknown';
+    const name   = this._config.name || entity;
+    container.innerHTML = `
+      <div class="settings-panel">
+        <div class="settings-row">
+          <span class="settings-label">Capteur</span>
+          <span class="settings-value">${name}</span>
+        </div>
+        <div class="settings-row">
+          <span class="settings-label">Entity ID</span>
+          <span class="settings-value">${entity}</span>
+        </div>
+        <div class="settings-divider"></div>
+        <div class="settings-row settings-row--stack">
+          <span class="settings-label">Sauvegarde</span>
+          <span class="settings-sub">Télécharge une copie de la base SQLite complète (tous les capteurs suivis, toutes les années). Les mesures de l'heure en cours sont enregistrées avant le téléchargement.</span>
+          <button class="settings-btn" id="btn-backup">💾 Télécharger une sauvegarde (.db)</button>
+          <span class="settings-status" id="backup-status"></span>
+        </div>
+      </div>
+    `;
+    const btn    = container.querySelector('#btn-backup');
+    const status = container.querySelector('#backup-status');
+    btn.addEventListener('click', async () => {
+      btn.disabled    = true;
+      btn.textContent = '⏳ Préparation…';
+      status.textContent = '';
+      status.className   = 'settings-status';
+      try {
+        const resp = await fetch('/api/sensor_history/backup', {
+          headers: { Authorization: `Bearer ${this._hass?.auth?.data?.access_token || ''}` }
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const blob = await resp.blob();
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        a.href     = url;
+        a.download = `sensor_history-${new Date().toISOString().slice(0,10)}.db`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        status.textContent = '✓ Sauvegarde téléchargée.';
+        status.className   = 'settings-status settings-status--ok';
+      } catch (e) {
+        status.textContent = "✗ Échec du téléchargement — vérifiez la connexion à Home Assistant.";
+        status.className   = 'settings-status settings-status--error';
+      } finally {
+        btn.disabled    = false;
+        btn.textContent = '💾 Télécharger une sauvegarde (.db)';
+      }
+    });
   }
 
   // ── Drill content (table + bars + variation, journalier) ─────────────────
