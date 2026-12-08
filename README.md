@@ -1,7 +1,9 @@
 # sensor-history-card
 
-Carte Lovelace custom pour Home Assistant — historique longue durée d'un capteur.
+Carte Lovelace custom pour Home Assistant - historique longue durée d'un capteur.
 Reproduit les graphiques de Domoticz (tableau mensuel, barres, courbe variation, comparaison N vs N-1).
+
+[![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/jpthony)
 
 ## Architecture
 
@@ -14,11 +16,21 @@ Capteur HA  →  custom_component Python  →  SQLite  →  Carte Lovelace JS
 
 ## Installation
 
+> **Important** : HACS n'installe que le backend Python (catégorie "Intégration"). La carte
+> Lovelace, elle, se copie toujours manuellement (étape 2 ci-dessous) - c'est une limitation de
+> HACS, pas un oubli.
+
+### 1. Backend Python (l'intégration)
+
+**Option A - via HACS (recommandé)**
+
 [![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jpthony&repository=ha-sensor-history&category=integration)
 
-Clique sur le badge ci-dessus (nécessite HACS déjà installé sur ton Home Assistant), confirme l'ajout du dépôt, puis télécharge "Sensor History (SQLite)" depuis HACS → Intégrations et redémarre HA.
+Clique sur le badge ci-dessus (nécessite HACS déjà installé sur ton Home Assistant), confirme
+l'ajout du dépôt, puis télécharge "Sensor History (SQLite)" depuis HACS → Intégrations.
+Ne redémarre pas encore HA - fais d'abord l'étape 2.
 
-### 1. Backend Python (custom_component)
+**Option B - copie manuelle**
 
 Copier le dossier `custom_components/sensor_history/` dans votre dossier de configuration HA :
 
@@ -30,7 +42,7 @@ config/
       manifest.json
 ```
 
-Ajouter dans `configuration.yaml` :
+**Dans les deux cas**, ajouter dans `configuration.yaml` :
 
 ```yaml
 sensor_history:
@@ -41,7 +53,7 @@ sensor_history:
       name: Température Extérieure
 ```
 
-### 2. Carte Lovelace
+### 2. Carte Lovelace (toujours manuelle)
 
 Copier `sensor-history-card.js` dans `config/www/community/sensor-history-card/sensor-history-card.js`.
 
@@ -64,7 +76,7 @@ type: custom:sensor-history-card
 entity: sensor.temperature_entree
 name: Température Entrée
 unit: °C
-language: fr   # ou "en" — facultatif, "fr" par défaut
+language: fr   # ou "en" - facultatif, "fr" par défaut
 ```
 
 La langue se change aussi via l'éditeur visuel de la carte (icône "éditeur visuel" dans la boîte de dialogue de configuration).
@@ -108,7 +120,7 @@ Le composant expose 10 endpoints authentifiés (token longue durée requis).
 
 > **Créer un token** : Profil HA → Jetons d'accès longue durée → Créer un jeton
 
-### GET — Lecture
+### GET - Lecture
 
 | Endpoint | Paramètres | Description |
 |---|---|---|
@@ -131,7 +143,7 @@ curl -H "Authorization: Bearer TOKEN" \
   "http://[IP-HA]:8123/api/sensor_history/daily?entity_id=sensor.temperature_entree&year=2026&month=3"
 ```
 
-### PATCH — Correction d'une valeur
+### PATCH - Correction d'une valeur
 
 Permet de corriger `min`, `max` et/ou `avg` d'une journée existante.
 Seuls les champs fournis sont mis à jour.
@@ -149,7 +161,7 @@ Retourne la ligne corrigée :
 {"date": "2026-03-29", "min": 10.3, "max": 14.5, "avg": 11.05, "samples": 48}
 ```
 
-### POST — Flush manuel
+### POST - Flush manuel
 
 Force l'écriture immédiate du buffer RAM vers SQLite sans attendre l'heure suivante.
 
@@ -169,13 +181,13 @@ curl -X POST \
   "http://[IP-HA]:8123/api/sensor_history/flush"
 ```
 
-### POST — Import depuis le recorder HA
+### POST - Import depuis le recorder HA
 
 Récupère les *long-term statistics* déjà enregistrées par Home Assistant pour ce capteur
-(table `statistics`, jamais purgée automatiquement — contrairement aux 10 jours de l'historique
+(table `statistics`, jamais purgée automatiquement - contrairement aux 10 jours de l'historique
 brut) et comble les jours absents de `daily_stats`. N'écrase jamais une journée déjà présente.
 
-Ne fonctionne que si le capteur a (ou a eu) `state_class: measurement` dans HA — sans quoi
+Ne fonctionne que si le capteur a (ou a eu) `state_class: measurement` dans HA - sans quoi
 aucune statistique long terme n'existe côté recorder.
 
 Accessible aussi depuis la carte : onglet ⚙️ Paramètres → "Importer l'historique Home Assistant".
@@ -193,7 +205,7 @@ Retourne un résumé de l'import :
 {"entity_id": "sensor.temperature_entree", "imported_days": 742, "first_date": "2023-11-02", "last_date": "2025-12-07"}
 ```
 
-### GET — Export CSV
+### GET - Export CSV
 
 Télécharge l'historique complet d'un capteur au format CSV (`date,min,max,avg,samples`).
 Accessible aussi depuis la carte : onglet ⚙️ Paramètres → "Exporter en CSV".
@@ -204,11 +216,11 @@ curl -H "Authorization: Bearer TOKEN" \
   -o historique.csv
 ```
 
-### POST — Import CSV
+### POST - Import CSV
 
 Importe un fichier CSV au même format (`date,min,max,avg,samples`, avec en-tête).
 Contrairement à l'import recorder, **cet import écrase** les journées déjà présentes pour les
-dates du fichier — c'est une action explicite de l'utilisateur sur des données qu'il fournit
+dates du fichier - c'est une action explicite de l'utilisateur sur des données qu'il fournit
 lui-même (restauration d'un export, correction en masse, migration depuis un autre système).
 Les lignes malformées (date invalide, valeur non numérique) sont ignorées et comptées à part.
 

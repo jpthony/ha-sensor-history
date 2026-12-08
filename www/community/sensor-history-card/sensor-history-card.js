@@ -1,6 +1,6 @@
 /**
  * sensor-history-card.js
- * Carte Lovelace custom — Historique capteur longue durée
+ * Carte Lovelace custom - Historique capteur longue durée
  *
  * Configuration YAML :
  *   type: custom:sensor-history-card
@@ -26,7 +26,7 @@ function loadChartJs() {
 
 // Noms français canoniques : utilisés pour trier/associer les données du backend
 // (qui renvoie toujours "month" en français), jamais affichés tels quels si la
-// langue de la carte est "en" — voir MONTHS / MONTHS_SHORT / DAYS ci-dessous.
+// langue de la carte est "en" - voir MONTHS / MONTHS_SHORT / DAYS ci-dessous.
 const MONTHS_FR = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
 
 const MONTHS = {
@@ -63,10 +63,10 @@ const I18N = {
     noDataSubChart: "Consultez l'onglet Tableau mensuel pour plus de détails.",
     errorTitle: "Connexion à l'API impossible",
     errorSub: "Vérifiez que le jeton d'accès longue durée de la carte est valide et que Home Assistant répond.",
-    chartUnavailable: 'Graphique indisponible — bibliothèque de graphiques non chargée (vérifiez votre connexion).',
+    chartUnavailable: 'Graphique indisponible - bibliothèque de graphiques non chargée (vérifiez votre connexion).',
     noDataPoint: 'Pas de données',
     chartMonthlyAvg: 'Moyenne par mois',
-    chartMonthlyVar: 'Variation — Min / Moy / Max',
+    chartMonthlyVar: 'Variation - Min / Moy / Max',
     chartYearlyTrend: "Variation sur l'année passée (données journalières)",
     chartCompare: 'Comparaison', chartDailyAvg: 'Moyenne', chartDailyVar: 'Variation',
     trendLabel: 'Tendance',
@@ -75,28 +75,28 @@ const I18N = {
     settingsBackupBtn: '💾 Télécharger une sauvegarde (.db)',
     settingsBackupBusy: '⏳ Préparation…',
     settingsBackupOk: '✓ Sauvegarde téléchargée.',
-    settingsBackupErr: '✗ Échec du téléchargement — vérifiez la connexion à Home Assistant.',
+    settingsBackupErr: '✗ Échec du téléchargement - vérifiez la connexion à Home Assistant.',
     settingsImport: 'Historique Home Assistant',
     settingsImportDesc: "Récupère l'historique déjà enregistré par Home Assistant (statistiques long terme) pour ce capteur et comble les jours manquants dans cette base. N'écrase jamais une journée déjà enregistrée ici.",
     settingsImportBtn: "📥 Importer l'historique Home Assistant",
     settingsImportBusy: '⏳ Import en cours…',
     settingsImportOk: '✓ {n} jour(s) importé(s) ({from} → {to}).',
     settingsImportEmpty: 'Aucune nouvelle donnée trouvée. Vérifiez que ce capteur a des statistiques long terme dans Home Assistant (state_class: measurement).',
-    settingsImportErr: "✗ Échec de l'import — vérifiez la connexion à Home Assistant.",
+    settingsImportErr: "✗ Échec de l'import - vérifiez la connexion à Home Assistant.",
     settingsCsv: 'Export / Import CSV',
     settingsCsvDesc: "Exporte l'historique de ce capteur en CSV (date,min,max,avg,samples), ou importe un fichier CSV dans ce format. L'import écrase les journées déjà présentes en base pour les dates du fichier.",
     settingsCsvExportBtn: '📄 Exporter en CSV',
     settingsCsvImportBtn: '📂 Importer un CSV',
     settingsCsvBusy: '⏳ Traitement…',
     settingsCsvExportOk: '✓ Export téléchargé.',
-    settingsCsvExportErr: "✗ Échec de l'export — vérifiez la connexion à Home Assistant.",
+    settingsCsvExportErr: "✗ Échec de l'export - vérifiez la connexion à Home Assistant.",
     settingsCsvImportOk: '✓ {n} ligne(s) importée(s) ({from} → {to}){skippedTxt}.',
     settingsCsvImportSkipped: ', {k} ignorée(s)',
     settingsCsvImportEmpty: 'Aucune ligne valide dans ce fichier. Format attendu : date,min,max,avg,samples.',
-    settingsCsvImportErr: "✗ Échec de l'import — vérifiez le fichier et la connexion à Home Assistant.",
+    settingsCsvImportErr: "✗ Échec de l'import - vérifiez le fichier et la connexion à Home Assistant.",
     configEntityRequired: 'sensor-history-card: "entity" est obligatoire dans la configuration de la carte.',
     editorSensor: 'Capteur', editorName: 'Nom affiché (facultatif)',
-    editorUnit: 'Unité (ex. °C — facultatif)', editorLanguage: 'Langue',
+    editorUnit: 'Unité (ex. °C - facultatif)', editorLanguage: 'Langue',
   },
   en: {
     yearLabel: 'Year:', back: '← Back',
@@ -116,10 +116,10 @@ const I18N = {
     noDataSubChart: 'See the Monthly table tab for details.',
     errorTitle: 'Cannot reach the API',
     errorSub: "Check that the card's long-lived access token is valid and that Home Assistant is responding.",
-    chartUnavailable: 'Chart unavailable — charting library failed to load (check your connection).',
+    chartUnavailable: 'Chart unavailable - charting library failed to load (check your connection).',
     noDataPoint: 'No data',
     chartMonthlyAvg: 'Average by Month',
-    chartMonthlyVar: 'Variation — Min / Avg / Max',
+    chartMonthlyVar: 'Variation - Min / Avg / Max',
     chartYearlyTrend: 'Variation over the past year (daily data)',
     chartCompare: 'Comparison', chartDailyAvg: 'Average', chartDailyVar: 'Variation',
     trendLabel: 'Trend',
@@ -128,28 +128,28 @@ const I18N = {
     settingsBackupBtn: '💾 Download a backup (.db)',
     settingsBackupBusy: '⏳ Preparing…',
     settingsBackupOk: '✓ Backup downloaded.',
-    settingsBackupErr: '✗ Download failed — check the connection to Home Assistant.',
+    settingsBackupErr: '✗ Download failed - check the connection to Home Assistant.',
     settingsImport: 'Home Assistant history',
     settingsImportDesc: "Pulls this sensor's existing Home Assistant history (long-term statistics) and fills in missing days in this database. Never overwrites a day already recorded here.",
     settingsImportBtn: '📥 Import Home Assistant history',
     settingsImportBusy: '⏳ Importing…',
     settingsImportOk: '✓ Imported {n} day(s) ({from} → {to}).',
     settingsImportEmpty: 'No new data found. Check that this sensor has long-term statistics in Home Assistant (state_class: measurement).',
-    settingsImportErr: '✗ Import failed — check the connection to Home Assistant.',
+    settingsImportErr: '✗ Import failed - check the connection to Home Assistant.',
     settingsCsv: 'CSV export / import',
     settingsCsvDesc: "Exports this sensor's history as CSV (date,min,max,avg,samples), or imports a CSV file in that format. Importing overwrites any day already in the database for the dates in the file.",
     settingsCsvExportBtn: '📄 Export as CSV',
     settingsCsvImportBtn: '📂 Import a CSV',
     settingsCsvBusy: '⏳ Processing…',
     settingsCsvExportOk: '✓ Export downloaded.',
-    settingsCsvExportErr: '✗ Export failed — check the connection to Home Assistant.',
+    settingsCsvExportErr: '✗ Export failed - check the connection to Home Assistant.',
     settingsCsvImportOk: '✓ Imported {n} row(s) ({from} → {to}){skippedTxt}.',
     settingsCsvImportSkipped: ', {k} skipped',
     settingsCsvImportEmpty: 'No valid rows in this file. Expected format: date,min,max,avg,samples.',
-    settingsCsvImportErr: '✗ Import failed — check the file and the connection to Home Assistant.',
+    settingsCsvImportErr: '✗ Import failed - check the file and the connection to Home Assistant.',
     configEntityRequired: 'sensor-history-card: "entity" is required in the card configuration.',
     editorSensor: 'Sensor', editorName: 'Display name (optional)',
-    editorUnit: 'Unit (e.g. °C — optional)', editorLanguage: 'Language',
+    editorUnit: 'Unit (e.g. °C - optional)', editorLanguage: 'Language',
   },
 };
 
@@ -507,7 +507,7 @@ class SensorHistoryCard extends HTMLElement {
       if (resp.ok) { this._data[year] = await resp.json(); this._loadError = false; return; }
       this._loadError = resp.status !== 404;
     } catch (e) { this._loadError = true; }
-    this._data[year] = []; // Aucune donnée en base pour cette année (ou erreur réseau/auth — voir _loadError)
+    this._data[year] = []; // Aucune donnée en base pour cette année (ou erreur réseau/auth - voir _loadError)
   }
 
   async _loadDaily(year, month) {
@@ -531,7 +531,7 @@ class SensorHistoryCard extends HTMLElement {
       }
       this._loadError = resp.status !== 404;
     } catch (e) { this._loadError = true; }
-    this._dailyData[key] = []; // Aucune donnée en base pour ce mois (ou erreur réseau/auth — voir _loadError)
+    this._dailyData[key] = []; // Aucune donnée en base pour ce mois (ou erreur réseau/auth - voir _loadError)
   }
 
   // ── Drill-down entry ──────────────────────────────────────────────────────
@@ -553,7 +553,7 @@ class SensorHistoryCard extends HTMLElement {
       // Vue mensuelle détaillée
       const monthName = MONTHS[this._lang][this._drillMonth - 1];
       this.shadowRoot.getElementById('card-title').textContent =
-        `${name} — ${monthName} ${this._currentYear}`;
+        `${name} - ${monthName} ${this._currentYear}`;
       this.shadowRoot.getElementById('header-meta').innerHTML = '';
       this.shadowRoot.getElementById('breadcrumb-label').textContent =
         `${monthName} ${this._currentYear}`;
@@ -596,11 +596,11 @@ class SensorHistoryCard extends HTMLElement {
     el.innerHTML = `
       <div class="stat-chip hot">
         <span class="label">${this._t('yearlyMax')}</span>
-        <span class="value">${stats.hotDay.max.toFixed(1)} ${u} — ${this._monthName(stats.hotDay.month)}</span>
+        <span class="value">${stats.hotDay.max.toFixed(1)} ${u} - ${this._monthName(stats.hotDay.month)}</span>
       </div>
       <div class="stat-chip cold">
         <span class="label">${this._t('yearlyMin')}</span>
-        <span class="value">${stats.coldDay.min.toFixed(1)} ${u} — ${this._monthName(stats.coldDay.month)}</span>
+        <span class="value">${stats.coldDay.min.toFixed(1)} ${u} - ${this._monthName(stats.coldDay.month)}</span>
       </div>
       <div class="stat-chip">
         <span class="label">${this._t('yearlyAvg')}</span>
@@ -882,7 +882,7 @@ class SensorHistoryCard extends HTMLElement {
       return typeof va === 'string' ? va.localeCompare(vb)*this._sortDir : (va-vb)*this._sortDir;
     });
     const trendIcon = (curr, prev) => {
-      if (!prev) return '<span class="trend-same">—</span>';
+      if (!prev) return '<span class="trend-same">-</span>';
       if (curr.avg > prev.avg + 0.2) return '<span class="trend-up">🔴 ▲</span>';
       if (curr.avg < prev.avg - 0.2) return '<span class="trend-down">🟢 ▼</span>';
       return '<span class="trend-same">⚪ =</span>';
@@ -1113,7 +1113,7 @@ class SensorHistoryCard extends HTMLElement {
     const u      = this._config.unit||'°C';
     const colors = ['#4fc3f7','#ffca28','#ef9a9a'];
     container.innerHTML = `
-      <div class="chart-title">${this._t('chartCompare')} — ${years.join(' / ')}</div>
+      <div class="chart-title">${this._t('chartCompare')} - ${years.join(' / ')}</div>
       <div class="chart-wrap"><canvas id="chart-cmp"></canvas></div>`;
     this._onChartReady('chart-cmp', () => {
       const ctx = this.shadowRoot.getElementById('chart-cmp')?.getContext('2d');
@@ -1157,7 +1157,7 @@ class SensorHistoryCard extends HTMLElement {
       return;
     }
     const trendIcon = (curr, prev) => {
-      if (!prev) return '<span class="trend-same">—</span>';
+      if (!prev) return '<span class="trend-same">-</span>';
       if (curr.avg > prev.avg + 0.1) return '<span class="trend-up">🔴 ▲</span>';
       if (curr.avg < prev.avg - 0.1) return '<span class="trend-down">🟢 ▼</span>';
       return '<span class="trend-same">⚪ =</span>';

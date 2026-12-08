@@ -1,7 +1,7 @@
 """
 custom_components/sensor_history/__init__.py
 
-Module Home Assistant — Historique capteur longue durée (SQLite)
+Module Home Assistant - Historique capteur longue durée (SQLite)
 
 Stratégie de sauvegarde :
   - Toutes les heures : flush partiel dans SQLite (buffer conservé)
@@ -116,7 +116,7 @@ class SensorHistoryRecorder:
                 synthetic[-1] = max_v
                 self._buffer[entity_id] = synthetic
                 _LOGGER.info(
-                    "sensor_history: reprise %s — %d mesures (min=%.1f max=%.1f avg=%.1f)",
+                    "sensor_history: reprise %s - %d mesures (min=%.1f max=%.1f avg=%.1f)",
                     entity_id, cnt, min_v, max_v, avg_v
                 )
         conn.close()
@@ -157,7 +157,7 @@ class SensorHistoryRecorder:
             self._push_value(entity_id, new_state.state)
 
     async def _hourly_flush(self, now):
-        """Flush partiel toutes les heures — buffer conservé."""
+        """Flush partiel toutes les heures - buffer conservé."""
         if now.hour == 0:
             return  # le flush minuit s'en charge
         today = date.today().isoformat()
@@ -165,7 +165,7 @@ class SensorHistoryRecorder:
         _LOGGER.debug("sensor_history: flush horaire → %s", today)
 
     async def _midnight_flush(self, now):
-        """Flush final à 00h01 — buffer vidé."""
+        """Flush final à 00h01 - buffer vidé."""
         yesterday = (date.today() - timedelta(days=1)).isoformat()
         await self.hass.async_add_executor_job(self._write_to_db, yesterday, True)
         _LOGGER.info("sensor_history: flush minuit → %s", yesterday)
