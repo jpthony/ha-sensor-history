@@ -7,6 +7,26 @@
 Custom Lovelace card for Home Assistant - long-term history for a sensor.
 Reproduces Domoticz-style graphs (monthly table, bar chart, variation curve, year N vs N-1 comparison).
 
+## Screenshots
+
+<table>
+<tr>
+<td><img src="docs/screenshot-desktop.png" width="420" alt="Monthly table view"><br><sub align="center">Desktop view</sub></td>
+<td><img src="docs/screenshot-mobile.png" width="200" alt="Mobile view"><br><sub align="center">Mobile view (responsive card)</sub></td>
+</tr>
+</table>
+
+<details>
+<summary>More views (Averages, Variation, Comparison, Settings)</summary>
+<br>
+
+<img src="docs/screenshot-averages.png" width="420" alt="Averages view">
+<img src="docs/screenshot-variation.png" width="420" alt="Variation view">
+<img src="docs/screenshot-compare.png" width="420" alt="Comparison view">
+<img src="docs/screenshot-settings.png" width="420" alt="Settings view">
+
+</details>
+
 ## Architecture
 
 ```
