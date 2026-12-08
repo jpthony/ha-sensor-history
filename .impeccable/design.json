@@ -1,0 +1,139 @@
+{
+  "schemaVersion": 2,
+  "generatedAt": "2026-12-08T09:20:14Z",
+  "title": "Design System: Sensor History (SQLite) — Lovelace Card",
+  "extensions": {
+    "colorMeta": {
+      "beacon-cyan": {
+        "role": "primary",
+        "displayName": "Beacon Cyan",
+        "canonical": "#4fc3f7",
+        "tonalRamp": ["#102f3d", "#145572", "#137eae", "#0ca9f0", "#49baec", "#85cbea", "#bcdfef", "#ecf5f9"]
+      },
+      "reactor-lime": {
+        "role": "secondary",
+        "displayName": "Reactor Lime",
+        "canonical": "#c6e234",
+        "tonalRamp": ["#333914", "#5e6a1d", "#8ca021", "#bddb20", "#c8de58", "#d4e18e", "#e3eac0", "#f6f8ed"]
+      },
+      "canvas-deep": {
+        "role": "neutral",
+        "displayName": "Canvas Deep",
+        "canonical": "#1a2744",
+        "tonalRamp": ["#1b2231", "#2c3b5a", "#3b5286", "#4668b5", "#738cc3", "#9fafd1", "#c9d0e2", "#eff1f5"]
+      },
+      "pale-sky": {
+        "role": "neutral",
+        "displayName": "Pale Sky",
+        "canonical": "#7eb8d4",
+        "tonalRamp": ["#1a2b33", "#2a4c5d", "#366f8b", "#3f93bc", "#6eaac8", "#9cc2d4", "#c7dae3", "#eff3f6"]
+      },
+      "canvas-abyss":   { "role": "neutral", "displayName": "Canvas Abyss",   "canonical": "#0d1b2a" },
+      "canvas-trench":  { "role": "neutral", "displayName": "Canvas Trench",  "canonical": "#0f2233" },
+      "ice-white":      { "role": "neutral", "displayName": "Ice White",      "canonical": "#e0eaff" },
+      "pure-white":     { "role": "neutral", "displayName": "Pure White",     "canonical": "#ffffff" },
+      "frost":          { "role": "neutral", "displayName": "Frost",         "canonical": "#c8dff0" },
+      "frost-bright":   { "role": "neutral", "displayName": "Frost Bright",  "canonical": "#e0f0ff" },
+      "hot-coral":      { "role": "semantic", "displayName": "Hot Coral",     "canonical": "#ff7043" },
+      "hot-red":        { "role": "semantic", "displayName": "Hot Red",      "canonical": "#ef5350" },
+      "cold-deep-blue": { "role": "semantic", "displayName": "Cold Deep Blue","canonical": "#1565c0" },
+      "sky-blue":       { "role": "semantic", "displayName": "Sky Blue",     "canonical": "#29b6f6" },
+      "trend-green":    { "role": "semantic", "displayName": "Trend Green",  "canonical": "#66bb6a" },
+      "slate-grey":     { "role": "semantic", "displayName": "Slate Grey",   "canonical": "#90a4ae" },
+      "compare-amber":  { "role": "semantic", "displayName": "Compare Amber","canonical": "#ffca28" },
+      "compare-rose":   { "role": "semantic", "displayName": "Compare Rose", "canonical": "#ef9a9a" }
+    },
+    "typographyMeta": {
+      "title":  { "displayName": "Title",  "purpose": "The card's own name only." },
+      "body":   { "displayName": "Body",   "purpose": "Table cells, breadcrumb current-label text." },
+      "label":  { "displayName": "Label",  "purpose": "Axis ticks, chart captions, tab labels, chip labels, header metadata." },
+      "metric": { "displayName": "Metric", "purpose": "The bold numeric readout inside a stat chip. The only weight-700 text in the system." }
+    },
+    "shadows": [
+      { "name": "card-lift", "value": "0 8px 32px rgba(0,0,0,0.5)", "purpose": "The card's single elevation level, lifting it off the Home Assistant dashboard. Never used internally." }
+    ],
+    "motion": [
+      { "name": "spinner-spin", "value": "spin 0.8s linear infinite", "purpose": "Loading-state ring rotation." },
+      { "name": "hover-fade", "value": "all 0.2s ease", "purpose": "Tab and breadcrumb-back hover color transitions." }
+    ],
+    "breakpoints": []
+  },
+  "components": [
+    {
+      "name": "Stat Chip (default)",
+      "kind": "card",
+      "refersTo": "stat-chip",
+      "description": "A small metric readout chip shown in the stats row above a chart or table.",
+      "html": "<div class=\"ds-stat-chip\"><span class=\"ds-stat-label\">Moyenne annuelle</span><span class=\"ds-stat-value\">11.05 °C</span></div>",
+      "css": ".ds-stat-chip { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 7px 12px; display: flex; flex-direction: column; gap: 2px; font-family: 'Segoe UI', system-ui, sans-serif; } .ds-stat-label { font-size: 0.7rem; color: #7eb8d4; text-transform: uppercase; letter-spacing: 0.05em; } .ds-stat-value { font-size: 1rem; font-weight: 700; color: #fff; }"
+    },
+    {
+      "name": "Stat Chip (hot)",
+      "kind": "card",
+      "refersTo": "stat-chip-hot",
+      "description": "Stat chip variant for a maximum/hot reading; value text turns Hot Coral.",
+      "html": "<div class=\"ds-stat-chip ds-stat-chip--hot\"><span class=\"ds-stat-label\">Max annuel</span><span class=\"ds-stat-value\">28.4 °C — Juillet</span></div>",
+      "css": ".ds-stat-chip--hot { background: rgba(255,255,255,0.06); border: 1px solid rgba(255,255,255,0.1); border-radius: 8px; padding: 7px 12px; display: flex; flex-direction: column; gap: 2px; font-family: 'Segoe UI', system-ui, sans-serif; } .ds-stat-chip--hot .ds-stat-label { font-size: 0.7rem; color: #7eb8d4; text-transform: uppercase; letter-spacing: 0.05em; } .ds-stat-chip--hot .ds-stat-value { font-size: 1rem; font-weight: 700; color: #ff7043; }"
+    },
+    {
+      "name": "Tab",
+      "kind": "nav",
+      "refersTo": "tab-active",
+      "description": "A view-switch tab in the card's tab bar; active state turns Beacon Cyan with a matching underline.",
+      "html": "<div class=\"ds-tabs\"><div class=\"ds-tab ds-tab--active\">📋 Tableau mensuel</div><div class=\"ds-tab\">📊 Moyennes</div></div>",
+      "css": ".ds-tabs { display: flex; gap: 4px; font-family: 'Segoe UI', system-ui, sans-serif; } .ds-tab { padding: 10px 16px; font-size: 0.82rem; color: #7eb8d4; cursor: pointer; border-bottom: 2px solid transparent; transition: all 0.2s; white-space: nowrap; } .ds-tab:hover { color: #c0e0f0; } .ds-tab--active { color: #4fc3f7; border-bottom-color: #4fc3f7; font-weight: 600; }"
+    },
+    {
+      "name": "Breadcrumb Back Button",
+      "kind": "button",
+      "refersTo": "breadcrumb-back",
+      "description": "Returns from a monthly drill-down to the annual view.",
+      "html": "<button class=\"ds-breadcrumb-back\">← Retour</button>",
+      "css": ".ds-breadcrumb-back { background: rgba(79,195,247,0.15); border: 1px solid rgba(79,195,247,0.3); color: #4fc3f7; border-radius: 6px; padding: 4px 10px; cursor: pointer; font-size: 0.8rem; font-family: 'Segoe UI', system-ui, sans-serif; transition: background 0.2s; } .ds-breadcrumb-back:hover { background: rgba(79,195,247,0.3); } .ds-breadcrumb-back:focus-visible { outline: 2px solid #4fc3f7; outline-offset: 2px; }"
+    },
+    {
+      "name": "Year Select",
+      "kind": "input",
+      "refersTo": "year-select",
+      "description": "Native select for choosing the displayed year.",
+      "html": "<select class=\"ds-year-select\"><option>2026</option><option>2025</option></select>",
+      "css": ".ds-year-select { background: rgba(255,255,255,0.1); border: 1px solid rgba(255,255,255,0.2); color: #fff; border-radius: 6px; padding: 4px 8px; font-size: 0.9rem; cursor: pointer; font-family: 'Segoe UI', system-ui, sans-serif; } .ds-year-select option { background: #1a2744; } .ds-year-select:focus-visible { outline: 2px solid #4fc3f7; outline-offset: 2px; }"
+    },
+    {
+      "name": "Data Table Header",
+      "kind": "custom",
+      "refersTo": "data-table",
+      "description": "Sortable table header cell with a dimmed sort arrow that brightens once active.",
+      "html": "<table class=\"ds-data-table\"><thead><tr><th class=\"ds-data-table__th ds-data-table__th--sorted\">Mois<span class=\"ds-sort-arrow\">▲</span></th><th class=\"ds-data-table__th\">Avg (°C)<span class=\"ds-sort-arrow\">↕</span></th></tr></thead></table>",
+      "css": ".ds-data-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; font-family: 'Segoe UI', system-ui, sans-serif; } .ds-data-table__th { background: rgba(79,195,247,0.12); color: #4fc3f7; font-weight: 600; text-align: right; padding: 8px 12px; font-size: 0.78rem; text-transform: uppercase; letter-spacing: 0.04em; cursor: pointer; user-select: none; } .ds-data-table__th:hover { background: rgba(79,195,247,0.2); } .ds-sort-arrow { margin-left: 4px; opacity: 0.4; } .ds-data-table__th--sorted .ds-sort-arrow { opacity: 1; }"
+    }
+  ],
+  "narrative": {
+    "northStar": "The Observatory Console",
+    "overview": "This card reads as an instrument panel for watching a quantity change over years, not a glance at the current moment. The deep navy gradient recedes like a night sky; data is what glows against it. Every color exists to answer one question at a glance — which month is hottest, which trend points down, which line is the average — never to decorate.\n\nDensity is deliberate and earned: this is an Operate-mode surface for advanced Home Assistant users who already chose to track long-term history, not a casual glanceable tile. Nothing here is loud for its own sake — the palette stays dark and desaturated so the few genuinely meaningful colors (the hot/cold reds and blues, the lime average line) keep their authority.",
+    "keyCharacteristics": [
+      "Dark navy gradient canvas, flat interior, one soft ambient shadow lifting the whole card off the dashboard.",
+      "A single accent (Beacon Cyan) carries every interactive and \"current series\" role; color is budgeted, not scattered.",
+      "Semantic color is load-bearing: red/orange means hot, blue means cold, lime means average, never swapped.",
+      "Typography stays small and quiet throughout; numbers earn weight (700), nothing else does."
+    ],
+    "rules": [
+      { "name": "The One Meaning Rule", "body": "Semantic colors never swap roles: red/orange always means hot or rising, blue always means cold or current-period, lime always means average, grey always means unchanged. A future chart reusing these hues must reuse their meaning.", "section": "colors" },
+      { "name": "The Alpha-Overlay Rule", "body": "Structural surfaces (chip backgrounds, hover states, chart fills) are expressed as low-alpha white or Beacon Cyan overlays (e.g. rgba(255,255,255,0.06), rgba(79,195,247,0.15)) rather than new solid colors, so they always sit correctly on the gradient beneath them.", "section": "colors" },
+      { "name": "The One Bold Rule", "body": "Weight 700 exists for exactly one job — the metric value inside a stat chip. Headings use 600, nothing else goes above 400.", "section": "typography" },
+      { "name": "The Flat Interior Rule", "body": "No shadow ever appears inside the card. A new internal panel separates with a hairline border or a tint change, never a shadow — the card has exactly one elevation level.", "section": "elevation" }
+    ],
+    "dos": [
+      "Do keep Reactor Lime exclusive to average/trend lines — introducing it elsewhere breaks the one visual cue users have for \"this is the average.\"",
+      "Do express new surfaces (chip backgrounds, hover fills, dividers) as alpha overlays of white or Beacon Cyan rather than new solid neutrals.",
+      "Do keep every shadow at the card's outer boundary; new internal components use a hairline border or a tint change for separation, never a shadow.",
+      "Do reserve weight 700 for the single numeric readout a component exists to show."
+    ],
+    "donts": [
+      "Don't introduce a second font family — the system has deliberately stayed to one.",
+      "Don't reuse Cold Deep Blue (#1565c0) to mean \"cold\" — it marks the current time period; \"cold\" reuses Beacon Cyan.",
+      "Don't add a drop shadow to any element other than the outer card container.",
+      "Don't use the Compare Amber/Rose pair outside the year-over-year comparison chart — it is a closed categorical set, not a general-purpose accent duo."
+    ]
+  }
+}
