@@ -9,21 +9,17 @@ Reproduit les graphiques de Domoticz (tableau mensuel, barres, courbe variation,
 
 ## Captures d'écran
 
-<table>
-<tr>
-<td><img src="docs/screenshot-desktop.png" width="420" alt="Vue tableau mensuel"><br><sub align="center">Vue desktop</sub></td>
-<td><img src="docs/screenshot-mobile.png" width="200" alt="Vue mobile"><br><sub align="center">Vue mobile (carte adaptative)</sub></td>
-</tr>
-</table>
+<img src="docs/screenshot-desktop.png" width="420" alt="Vue tableau mensuel">
 
 <details>
-<summary>Autres vues (Moyennes, Variation, Comparaison, Paramètres)</summary>
+<summary>Autres vues (Moyennes, Variation, Comparaison, Paramètres, drill-down mensuel)</summary>
 <br>
 
 <img src="docs/screenshot-averages.png" width="420" alt="Vue Moyennes">
 <img src="docs/screenshot-variation.png" width="420" alt="Vue Variation">
 <img src="docs/screenshot-compare.png" width="420" alt="Vue Comparaison">
 <img src="docs/screenshot-settings.png" width="420" alt="Vue Paramètres">
+<img src="docs/screenshot-drilldown.png" width="420" alt="Détail d'un mois (clic sur une ligne du tableau)">
 
 </details>
 

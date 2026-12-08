@@ -9,21 +9,17 @@ Reproduces Domoticz-style graphs (monthly table, bar chart, variation curve, yea
 
 ## Screenshots
 
-<table>
-<tr>
-<td><img src="docs/screenshot-desktop.png" width="420" alt="Monthly table view"><br><sub align="center">Desktop view</sub></td>
-<td><img src="docs/screenshot-mobile.png" width="200" alt="Mobile view"><br><sub align="center">Mobile view (responsive card)</sub></td>
-</tr>
-</table>
+<img src="docs/screenshot-desktop.png" width="420" alt="Monthly table view">
 
 <details>
-<summary>More views (Averages, Variation, Comparison, Settings)</summary>
+<summary>More views (Averages, Variation, Comparison, Settings, monthly drill-down)</summary>
 <br>
 
 <img src="docs/screenshot-averages.png" width="420" alt="Averages view">
 <img src="docs/screenshot-variation.png" width="420" alt="Variation view">
 <img src="docs/screenshot-compare.png" width="420" alt="Comparison view">
 <img src="docs/screenshot-settings.png" width="420" alt="Settings view">
+<img src="docs/screenshot-drilldown.png" width="420" alt="Month detail (click on a table row)">
 
 </details>
 
