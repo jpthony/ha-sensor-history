@@ -76,6 +76,13 @@ const I18N = {
     settingsBackupBusy: '⏳ Préparation…',
     settingsBackupOk: '✓ Sauvegarde téléchargée.',
     settingsBackupErr: '✗ Échec du téléchargement — vérifiez la connexion à Home Assistant.',
+    settingsImport: 'Historique Home Assistant',
+    settingsImportDesc: "Récupère l'historique déjà enregistré par Home Assistant (statistiques long terme) pour ce capteur et comble les jours manquants dans cette base. N'écrase jamais une journée déjà enregistrée ici.",
+    settingsImportBtn: "📥 Importer l'historique Home Assistant",
+    settingsImportBusy: '⏳ Import en cours…',
+    settingsImportOk: '✓ {n} jour(s) importé(s) ({from} → {to}).',
+    settingsImportEmpty: 'Aucune nouvelle donnée trouvée. Vérifiez que ce capteur a des statistiques long terme dans Home Assistant (state_class: measurement).',
+    settingsImportErr: "✗ Échec de l'import — vérifiez la connexion à Home Assistant.",
     configEntityRequired: 'sensor-history-card: "entity" est obligatoire dans la configuration de la carte.',
     editorSensor: 'Capteur', editorName: 'Nom affiché (facultatif)',
     editorUnit: 'Unité (ex. °C — facultatif)', editorLanguage: 'Langue',
@@ -111,6 +118,13 @@ const I18N = {
     settingsBackupBusy: '⏳ Preparing…',
     settingsBackupOk: '✓ Backup downloaded.',
     settingsBackupErr: '✗ Download failed — check the connection to Home Assistant.',
+    settingsImport: 'Home Assistant history',
+    settingsImportDesc: "Pulls this sensor's existing Home Assistant history (long-term statistics) and fills in missing days in this database. Never overwrites a day already recorded here.",
+    settingsImportBtn: '📥 Import Home Assistant history',
+    settingsImportBusy: '⏳ Importing…',
+    settingsImportOk: '✓ Imported {n} day(s) ({from} → {to}).',
+    settingsImportEmpty: 'No new data found. Check that this sensor has long-term statistics in Home Assistant (state_class: measurement).',
+    settingsImportErr: '✗ Import failed — check the connection to Home Assistant.',
     configEntityRequired: 'sensor-history-card: "entity" is required in the card configuration.',
     editorSensor: 'Sensor', editorName: 'Display name (optional)',
     editorUnit: 'Unit (e.g. °C — optional)', editorLanguage: 'Language',
@@ -637,6 +651,13 @@ class SensorHistoryCard extends HTMLElement {
         </div>
         <div class="settings-divider"></div>
         <div class="settings-row settings-row--stack">
+          <span class="settings-label">${this._t('settingsImport')}</span>
+          <span class="settings-sub">${this._t('settingsImportDesc')}</span>
+          <button class="settings-btn" id="btn-import">${this._t('settingsImportBtn')}</button>
+          <span class="settings-status" id="import-status"></span>
+        </div>
+        <div class="settings-divider"></div>
+        <div class="settings-row settings-row--stack">
           <span class="settings-label">${this._t('settingsBackup')}</span>
           <span class="settings-sub">${this._t('settingsBackupDesc')}</span>
           <button class="settings-btn" id="btn-backup">${this._t('settingsBackupBtn')}</button>
@@ -644,6 +665,44 @@ class SensorHistoryCard extends HTMLElement {
         </div>
       </div>
     `;
+    const btnImport    = container.querySelector('#btn-import');
+    const importStatus = container.querySelector('#import-status');
+    btnImport.addEventListener('click', async () => {
+      btnImport.disabled    = true;
+      btnImport.textContent = this._t('settingsImportBusy');
+      importStatus.textContent = '';
+      importStatus.className   = 'settings-status';
+      try {
+        const resp = await fetch('/api/sensor_history/import', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this._hass?.auth?.data?.access_token || ''}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ entity_id: this._config.entity }),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const result = await resp.json();
+        if (result.imported_days > 0) {
+          importStatus.textContent = this._t('settingsImportOk')
+            .replace('{n}', result.imported_days)
+            .replace('{from}', result.first_date)
+            .replace('{to}', result.last_date);
+          importStatus.className = 'settings-status settings-status--ok';
+          await this._initYearSelect();
+          await this._loadMonthly(this._currentYear);
+        } else {
+          importStatus.textContent = this._t('settingsImportEmpty');
+          importStatus.className   = 'settings-status';
+        }
+      } catch (e) {
+        importStatus.textContent = this._t('settingsImportErr');
+        importStatus.className   = 'settings-status settings-status--error';
+      } finally {
+        btnImport.disabled    = false;
+        btnImport.textContent = this._t('settingsImportBtn');
+      }
+    });
     const btn    = container.querySelector('#btn-backup');
     const status = container.querySelector('#backup-status');
     btn.addEventListener('click', async () => {

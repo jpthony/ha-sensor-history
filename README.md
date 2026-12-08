@@ -104,7 +104,7 @@ CREATE TABLE daily_stats (
 
 ## API REST
 
-Le composant expose 5 endpoints authentifiés (token longue durée requis).
+Le composant expose 8 endpoints authentifiés (token longue durée requis).
 
 > **Créer un token** : Profil HA → Jetons d'accès longue durée → Créer un jeton
 
@@ -169,6 +169,30 @@ curl -X POST \
   "http://[IP-HA]:8123/api/sensor_history/flush"
 ```
 
+### POST — Import depuis le recorder HA
+
+Récupère les *long-term statistics* déjà enregistrées par Home Assistant pour ce capteur
+(table `statistics`, jamais purgée automatiquement — contrairement aux 10 jours de l'historique
+brut) et comble les jours absents de `daily_stats`. N'écrase jamais une journée déjà présente.
+
+Ne fonctionne que si le capteur a (ou a eu) `state_class: measurement` dans HA — sans quoi
+aucune statistique long terme n'existe côté recorder.
+
+Accessible aussi depuis la carte : onglet ⚙️ Paramètres → "Importer l'historique Home Assistant".
+
+```bash
+curl -X POST \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d '{"entity_id": "sensor.temperature_entree"}' \
+  "http://[IP-HA]:8123/api/sensor_history/import"
+```
+
+Retourne un résumé de l'import :
+```json
+{"entity_id": "sensor.temperature_entree", "imported_days": 742, "first_date": "2023-11-02", "last_date": "2025-12-07"}
+```
+
 ---
 
 ## Vues disponibles
@@ -211,7 +235,7 @@ sensor_history: flush minuit → 2026-03-29
 
 ## Feuille de route
 
-- [ ] Importer l'historique existant de HA (base `recorder.db`)
+- [x] Importer l'historique existant de HA (long-term statistics du recorder)
 - [ ] Vue détail journalier heure par heure
 - [ ] Export CSV
 - [ ] Support multi-capteurs sur un même graphique

@@ -21,7 +21,7 @@ Installation :
 
 import logging
 import sqlite3
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 
 import voluptuous as vol
@@ -274,6 +274,61 @@ class SensorHistoryRecorder:
         conn.close()
         return {"date": row[0], "min": row[1], "max": row[2], "avg": row[3], "samples": row[4]}
 
+    async def async_import_from_recorder(self, entity_id: str) -> dict:
+        """Importe les long-term statistics de HA (recorder) dans daily_stats.
+        Ne comble que les jours absents ; n'écrase jamais une entrée existante."""
+        from homeassistant.components.recorder import get_instance
+        from homeassistant.components.recorder.statistics import statistics_during_period
+
+        start = datetime(2000, 1, 1, tzinfo=timezone.utc)  # le recorder borne lui-même à ce qu'il a
+        stats = await get_instance(self.hass).async_add_executor_job(
+            statistics_during_period, self.hass, start, None, {entity_id}, "hour", None,
+            {"mean", "min", "max"},
+        )
+        rows = stats.get(entity_id, [])
+        return await self.hass.async_add_executor_job(self._import_rows, entity_id, rows)
+
+    def _import_rows(self, entity_id: str, rows: list) -> dict:
+        """Agrège des lignes horaires de long-term statistics par jour et les
+        insère dans daily_stats pour les jours absents uniquement."""
+        by_day: dict[str, list] = {}
+        for row in rows:
+            if row.get("mean") is None:
+                continue
+            start = row["start"]
+            if isinstance(start, (int, float)):
+                start = datetime.fromtimestamp(start, tz=timezone.utc)
+            by_day.setdefault(start.date().isoformat(), []).append(row)
+
+        conn = sqlite3.connect(self.db_path)
+        c    = conn.cursor()
+        imported = []
+        for day, day_rows in sorted(by_day.items()):
+            mins  = [r["min"]  for r in day_rows if r.get("min")  is not None]
+            maxs  = [r["max"]  for r in day_rows if r.get("max")  is not None]
+            means = [r["mean"] for r in day_rows if r.get("mean") is not None]
+            if not means:
+                continue
+            min_v = round(min(mins) if mins else min(means), 2)
+            max_v = round(max(maxs) if maxs else max(means), 2)
+            avg_v = round(sum(means) / len(means), 2)
+            c.execute("""
+                INSERT OR IGNORE INTO daily_stats
+                (entity_id, date, min_val, max_val, avg_val, sample_cnt)
+                VALUES (?, ?, ?, ?, ?, ?)
+            """, (entity_id, day, min_v, max_v, avg_v, len(day_rows)))
+            if c.rowcount:
+                imported.append(day)
+        conn.commit()
+        conn.close()
+        _LOGGER.info("sensor_history: import recorder %s → %d jours ajoutés", entity_id, len(imported))
+        return {
+            "entity_id": entity_id,
+            "imported_days": len(imported),
+            "first_date": imported[0]  if imported else None,
+            "last_date":  imported[-1] if imported else None,
+        }
+
     def purge_today(self, entity_id: str = None) -> list:
         """Supprime la ligne du jour en DB, vide le buffer, re-seed avec la valeur courante."""
         today   = date.today().isoformat()
@@ -337,6 +392,7 @@ class SensorHistoryView(HomeAssistantView):
     PATCH /api/sensor_history/daily  {"entity_id":..,"date":"YYYY-MM-DD","min":..,"max":..,"avg":..}
     POST  /api/sensor_history/flush  {"entity_id":..}
     POST  /api/sensor_history/purge  {"entity_id":..}  ← vide buffer + supprime ligne du jour
+    POST  /api/sensor_history/import {"entity_id":..}  ← importe les long-term statistics du recorder HA
     """
     url           = "/api/sensor_history/{action}"
     name          = "api:sensor_history"
@@ -404,8 +460,8 @@ class SensorHistoryView(HomeAssistantView):
             return self.json_message(f"Erreur: {e}", status_code=500)
 
     async def post(self, request: web.Request, action: str) -> web.Response:
-        """Force un flush ou purge du buffer."""
-        if action not in ("flush", "purge"):
+        """Force un flush, une purge du buffer, ou un import depuis le recorder HA."""
+        if action not in ("flush", "purge", "import"):
             return self.json_message("action inconnue", status_code=404)
         try:
             body      = await request.json()
@@ -416,5 +472,13 @@ class SensorHistoryView(HomeAssistantView):
         if action == "purge":
             purged = await hass.async_add_executor_job(self._recorder.purge_today, entity_id)
             return self.json({"purged": purged, "date": date.today().isoformat()})
+        if action == "import":
+            if not entity_id:
+                return self.json_message("entity_id requis", status_code=400)
+            try:
+                result = await self._recorder.async_import_from_recorder(entity_id)
+            except Exception as e:
+                return self.json_message(f"Erreur: {e}", status_code=500)
+            return self.json(result)
         flushed = await hass.async_add_executor_job(self._recorder.flush_now, entity_id)
         return self.json({"flushed": flushed, "date": date.today().isoformat()})
