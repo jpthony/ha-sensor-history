@@ -21,7 +21,7 @@ Reproduces Domoticz's long-term sensor-history visualizations — monthly min/ma
 ## Operating Context
 
 - Self-hosted Home Assistant instance; configured via YAML (`configuration.yaml`) plus a Lovelace custom-card resource.
-- Distributed as a HACS custom repository (`github.com/jpthony/sensor-history`): install and updates go through HACS, not manual file copy.
+- Distributed as a HACS custom repository (`github.com/jpthony/ha-sensor-history`): install and updates go through HACS, not manual file copy.
 - The card calls a REST API on the user's own HA instance, authenticated with the ambient Home Assistant frontend session token (`hass.auth.data.access_token`) — nothing to configure. A separately created long-lived access token is needed only for the curl-based admin endpoints (flush/purge/patch) documented in the README; the card itself never uses one.
 - Runs continuously in the background: RAM buffering on every sensor state change, hourly partial flush, midnight final flush, and a reload-from-SQLite recovery step on HA startup.
 
