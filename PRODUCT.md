@@ -30,9 +30,9 @@ Reproduces Domoticz's long-term sensor-history visualizations — monthly min/ma
 - Backend: Python custom integration (`custom_components/sensor_history`), one SQLite file (`sensor_history.db`) in the HA config directory, table `daily_stats` (entity_id, date, min/max/avg, sample_cnt).
 - REST API (`/api/sensor_history/*`, all `requires_auth`): GET `years` / `monthly` / `daily`, PATCH `daily` (correct a day's recorded values), POST `flush` / `purge`.
 - Maximum data loss on an unplanned HA restart: 1 hour (the hourly flush interval).
-- Frontend: a Lovelace custom card (`www/community/sensor-history-card`), a vanilla-JS web component with 4 yearly views (table / bar chart / variation curve / year comparison) plus a monthly drill-down.
+- Frontend: a Lovelace custom card (`www/community/sensor-history-card`), a vanilla-JS web component with 4 yearly views (table / bar chart / variation curve / year comparison) plus a monthly drill-down. Shipped with a `getConfigElement()` visual editor (entity/name/unit/language) built on HA's own `ha-form`, so the card is configurable without hand-written YAML.
+- Card UI is bilingual (`language: fr|en` in config, `fr` default) via an in-file `I18N` dictionary — labels, table headers, chart titles, and month/day names all translate; the backend's REST payloads and logs stay French-only (internal, not user-facing copy).
 - Undecided / future, per the README's own roadmap — not committed scope: importing existing HA recorder history, an hourly drill-down view, CSV export, combined multi-sensor charts, threshold alerts.
-- Open and explicitly deferred: English localization of logs, API messages, and card labels. French is the only shipped language today; nothing added now should make adding English harder later.
 
 ## Evidence on Hand
 
@@ -44,4 +44,4 @@ No real screenshots, live demo data, or user feedback have been captured yet. Fu
 2. The card should read as a native HA dashboard element, not a bolted-on external tool.
 3. Every write path (flush, purge, patch) is a deliberate, auditable action — never silent data loss.
 4. Must be installable and usable by HA users the author has never met, not just the author's own instance.
-5. French ships today; nothing added now should make English support harder later.
+5. The card's UI ships in French and English (config-selectable); any new user-facing card string must be added to both.

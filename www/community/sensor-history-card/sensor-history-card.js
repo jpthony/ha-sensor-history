@@ -24,9 +24,98 @@ function loadChartJs() {
   return _chartJsReady;
 }
 
-const MONTHS_FR    = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
-const MONTHS_SHORT = ['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'];
-const DAYS_FR      = ['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'];
+// Noms français canoniques : utilisés pour trier/associer les données du backend
+// (qui renvoie toujours "month" en français), jamais affichés tels quels si la
+// langue de la carte est "en" — voir MONTHS / MONTHS_SHORT / DAYS ci-dessous.
+const MONTHS_FR = ['Janvier','Février','Mars','Avril','Mai','Juin','Juillet','Août','Septembre','Octobre','Novembre','Décembre'];
+
+const MONTHS = {
+  fr: MONTHS_FR,
+  en: ['January','February','March','April','May','June','July','August','September','October','November','December'],
+};
+const MONTHS_SHORT = {
+  fr: ['Janv.','Févr.','Mars','Avr.','Mai','Juin','Juil.','Août','Sept.','Oct.','Nov.','Déc.'],
+  en: ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'],
+};
+const DAYS = {
+  fr: ['Dimanche','Lundi','Mardi','Mercredi','Jeudi','Vendredi','Samedi'],
+  en: ['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'],
+};
+
+const TAB_KEYS = { table:'tabTable', bars:'tabBars', variation:'tabVariation', compare:'tabCompare', settings:'tabSettings' };
+
+const I18N = {
+  fr: {
+    yearLabel: 'Année :', back: '← Retour',
+    tabTable: '📋 Tableau mensuel', tabBars: '📊 Moyennes', tabVariation: '📈 Variation',
+    tabCompare: '🔄 Comparaison', tabSettings: '⚙️ Paramètres',
+    loading: 'Chargement…',
+    hottestDay: 'Jour le plus chaud', coldestDay: 'Jour le plus froid',
+    yearlyMax: 'Max annuel', yearlyMin: 'Min annuel', yearlyAvg: 'Moyenne annuelle',
+    monthsRecorded: 'Mois enregistrés', monthlyAvg: 'Moyenne du mois', daysRecorded: 'Jours enregistrés',
+    colMonth: 'Mois', colDay: 'Jour', colTrend: 'Tendance',
+    trendTitleMonthly: 'Variation de plus de 0.2° par rapport au mois précédent',
+    trendTitleDaily:   'Variation de plus de 0.1° par rapport au jour précédent',
+    noDataTitle: 'Aucune donnée disponible',
+    noDataSubYear: 'Les données seront enregistrées à partir de ce soir à minuit.',
+    noDataTitleMonth: 'Aucune donnée pour ce mois',
+    noDataSubMonth: "Ce mois n'a pas encore été enregistré en base.",
+    noDataSubChart: "Consultez l'onglet Tableau mensuel pour plus de détails.",
+    errorTitle: "Connexion à l'API impossible",
+    errorSub: "Vérifiez que le jeton d'accès longue durée de la carte est valide et que Home Assistant répond.",
+    chartUnavailable: 'Graphique indisponible — bibliothèque de graphiques non chargée (vérifiez votre connexion).',
+    noDataPoint: 'Pas de données',
+    chartMonthlyAvg: 'Température Moyenne par Mois',
+    chartMonthlyVar: 'Variation de température — Min / Moy / Max',
+    chartYearlyTrend: "Variation sur l'année passée (données journalières)",
+    chartCompare: 'Comparaison', chartDailyAvg: 'Température moyenne', chartDailyVar: 'Variation de température',
+    trendLabel: 'Tendance',
+    settingsSensor: 'Capteur', settingsEntityId: 'Entity ID', settingsBackup: 'Sauvegarde',
+    settingsBackupDesc: "Télécharge une copie de la base SQLite complète (tous les capteurs suivis, toutes les années). Les mesures de l'heure en cours sont enregistrées avant le téléchargement.",
+    settingsBackupBtn: '💾 Télécharger une sauvegarde (.db)',
+    settingsBackupBusy: '⏳ Préparation…',
+    settingsBackupOk: '✓ Sauvegarde téléchargée.',
+    settingsBackupErr: '✗ Échec du téléchargement — vérifiez la connexion à Home Assistant.',
+    configEntityRequired: 'sensor-history-card: "entity" est obligatoire dans la configuration de la carte.',
+    editorSensor: 'Capteur', editorName: 'Nom affiché (facultatif)',
+    editorUnit: 'Unité (ex. °C — facultatif)', editorLanguage: 'Langue',
+  },
+  en: {
+    yearLabel: 'Year:', back: '← Back',
+    tabTable: '📋 Monthly table', tabBars: '📊 Averages', tabVariation: '📈 Variation',
+    tabCompare: '🔄 Comparison', tabSettings: '⚙️ Settings',
+    loading: 'Loading…',
+    hottestDay: 'Hottest day', coldestDay: 'Coldest day',
+    yearlyMax: 'Yearly max', yearlyMin: 'Yearly min', yearlyAvg: 'Yearly average',
+    monthsRecorded: 'Months recorded', monthlyAvg: 'Monthly average', daysRecorded: 'Days recorded',
+    colMonth: 'Month', colDay: 'Day', colTrend: 'Trend',
+    trendTitleMonthly: 'More than 0.2° change from the previous month',
+    trendTitleDaily:   'More than 0.1° change from the previous day',
+    noDataTitle: 'No data available',
+    noDataSubYear: 'Data will start recording from tonight.',
+    noDataTitleMonth: 'No data for this month',
+    noDataSubMonth: 'This month has not been recorded yet.',
+    noDataSubChart: 'See the Monthly table tab for details.',
+    errorTitle: 'Cannot reach the API',
+    errorSub: "Check that the card's long-lived access token is valid and that Home Assistant is responding.",
+    chartUnavailable: 'Chart unavailable — charting library failed to load (check your connection).',
+    noDataPoint: 'No data',
+    chartMonthlyAvg: 'Average Temperature by Month',
+    chartMonthlyVar: 'Temperature Variation — Min / Avg / Max',
+    chartYearlyTrend: 'Variation over the past year (daily data)',
+    chartCompare: 'Comparison', chartDailyAvg: 'Average temperature', chartDailyVar: 'Temperature variation',
+    trendLabel: 'Trend',
+    settingsSensor: 'Sensor', settingsEntityId: 'Entity ID', settingsBackup: 'Backup',
+    settingsBackupDesc: "Downloads a copy of the complete SQLite database (all tracked sensors, all years). The current hour's readings are saved before the download.",
+    settingsBackupBtn: '💾 Download a backup (.db)',
+    settingsBackupBusy: '⏳ Preparing…',
+    settingsBackupOk: '✓ Backup downloaded.',
+    settingsBackupErr: '✗ Download failed — check the connection to Home Assistant.',
+    configEntityRequired: 'sensor-history-card: "entity" is required in the card configuration.',
+    editorSensor: 'Sensor', editorName: 'Display name (optional)',
+    editorUnit: 'Unit (e.g. °C — optional)', editorLanguage: 'Language',
+  },
+};
 
 
 
@@ -246,11 +335,25 @@ class SensorHistoryCard extends HTMLElement {
     this._drillMonth  = null;     // null = vue annuelle, 1-12 = vue mensuelle
   }
 
+  get _lang() { return this._config.language === 'en' ? 'en' : 'fr'; }
+  _t(key) { return (I18N[this._lang] || I18N.fr)[key] ?? key; }
+  _monthName(frName)  { const i = MONTHS_FR.indexOf(frName); return i >= 0 ? MONTHS[this._lang][i] : frName; }
+  _monthShort(frName) { const i = MONTHS_FR.indexOf(frName); return i >= 0 ? MONTHS_SHORT[this._lang][i] : frName; }
+
+  _stateHtml(icon, titleKey, subKey) {
+    return `<div class="no-data">
+        <div class="no-data-icon">${icon}</div>
+        <div class="no-data-title">${this._t(titleKey)}</div>
+        <div class="no-data-sub">${this._t(subKey)}</div>
+      </div>`;
+  }
+  _errorHtml() { return this._stateHtml('⚠️', 'errorTitle', 'errorSub'); }
+
   _onChartReady(canvasId, cb) {
     loadChartJs().then(ok => {
       if (!ok) {
         const wrap = this.shadowRoot.getElementById(canvasId)?.closest('.chart-wrap');
-        if (wrap) wrap.innerHTML = '<div class="no-data-sub" style="padding:20px;text-align:center">Graphique indisponible — bibliothèque de graphiques non chargée (vérifiez votre connexion).</div>';
+        if (wrap) wrap.innerHTML = `<div class="no-data-sub" style="padding:20px;text-align:center">${this._t('chartUnavailable')}</div>`;
         return;
       }
       requestAnimationFrame(cb);
@@ -258,22 +361,13 @@ class SensorHistoryCard extends HTMLElement {
   }
 
   _emptyChartHtml() {
-    return this._loadError
-      ? `<div class="no-data">
-          <div class="no-data-icon">⚠️</div>
-          <div class="no-data-title">Connexion à l'API impossible</div>
-          <div class="no-data-sub">Vérifiez que le jeton d'accès longue durée de la carte est valide et que Home Assistant répond.</div>
-        </div>`
-      : `<div class="no-data">
-          <div class="no-data-icon">📭</div>
-          <div class="no-data-title">Aucune donnée disponible</div>
-          <div class="no-data-sub">Consultez l'onglet Tableau mensuel pour plus de détails.</div>
-        </div>`;
+    return this._loadError ? this._errorHtml() : this._stateHtml('📭', 'noDataTitle', 'noDataSubChart');
   }
 
   setConfig(config) {
     if (!config.entity) {
-      throw new Error('sensor-history-card: "entity" est obligatoire dans la configuration de la carte.');
+      const lang = config.language === 'en' ? 'en' : 'fr';
+      throw new Error(I18N[lang].configEntityRequired);
     }
     this._config = config;
   }
@@ -286,6 +380,11 @@ class SensorHistoryCard extends HTMLElement {
   async _init() {
     this._initialized = true;
     this.shadowRoot.innerHTML = TEMPLATE;
+    this.shadowRoot.getElementById('year-label').textContent = this._t('yearLabel');
+    this.shadowRoot.getElementById('btn-back').textContent   = this._t('back');
+    this.shadowRoot.querySelectorAll('.tab').forEach(el => {
+      el.textContent = this._t(TAB_KEYS[el.dataset.tab]);
+    });
     this._setupTabs();
     this._setupBackBtn();
     await this._initYearSelect();
@@ -320,7 +419,7 @@ class SensorHistoryCard extends HTMLElement {
       this._currentYear = parseInt(e.target.value);
       this._drillMonth  = null;
       this.shadowRoot.getElementById('tab-content').innerHTML =
-        `<div class="loading"><div class="spinner"></div> Chargement…</div>`;
+        `<div class="loading"><div class="spinner"></div> ${this._t('loading')}</div>`;
       await this._loadMonthly(this._currentYear);
       this._render();
     });
@@ -389,7 +488,7 @@ class SensorHistoryCard extends HTMLElement {
         // Enrichir avec le nom du jour
         this._dailyData[key] = rows.map(r => {
           const d = new Date(r.date);
-          return { ...r, day: d.getDate(), dayName: DAYS_FR[d.getDay()] };
+          return { ...r, day: d.getDate(), dayName: DAYS[this._lang][d.getDay()] };
         });
         this._loadError = false;
         return;
@@ -403,7 +502,7 @@ class SensorHistoryCard extends HTMLElement {
   async _drillInto(monthIndex) {
     this._drillMonth = monthIndex; // 1-based
     const container  = this.shadowRoot.getElementById('tab-content');
-    container.innerHTML = `<div class="loading"><div class="spinner"></div> Chargement…</div>`;
+    container.innerHTML = `<div class="loading"><div class="spinner"></div> ${this._t('loading')}</div>`;
     await this._loadDaily(this._currentYear, monthIndex);
     this._render();
   }
@@ -416,7 +515,7 @@ class SensorHistoryCard extends HTMLElement {
 
     if (this._drillMonth) {
       // Vue mensuelle détaillée
-      const monthName = MONTHS_FR[this._drillMonth - 1];
+      const monthName = MONTHS[this._lang][this._drillMonth - 1];
       this.shadowRoot.getElementById('card-title').textContent =
         `${name} — ${monthName} ${this._currentYear}`;
       this.shadowRoot.getElementById('header-meta').innerHTML = '';
@@ -434,8 +533,8 @@ class SensorHistoryCard extends HTMLElement {
         `Log : ${name} ${this._currentYear}`;
       const metaEl = this.shadowRoot.getElementById('header-meta');
       if (stats) metaEl.innerHTML = `
-        <span>Jour le plus chaud : ${stats.hotDay.month}, ${stats.hotDay.max.toFixed(1)} ${this._config.unit||'°C'}</span>
-        <span>Jour le plus froid : ${stats.coldDay.month}, ${stats.coldDay.min.toFixed(1)} ${this._config.unit||'°C'}</span>
+        <span>${this._t('hottestDay')} : ${this._monthName(stats.hotDay.month)}, ${stats.hotDay.max.toFixed(1)} ${this._config.unit||'°C'}</span>
+        <span>${this._t('coldestDay')} : ${this._monthName(stats.coldDay.month)}, ${stats.coldDay.min.toFixed(1)} ${this._config.unit||'°C'}</span>
       `;
       crumb.style.display = 'none';
       tabs.style.display  = 'flex';
@@ -460,19 +559,19 @@ class SensorHistoryCard extends HTMLElement {
     const u = this._config.unit||'°C';
     el.innerHTML = `
       <div class="stat-chip hot">
-        <span class="label">Max annuel</span>
-        <span class="value">${stats.hotDay.max.toFixed(1)} ${u} — ${stats.hotDay.month}</span>
+        <span class="label">${this._t('yearlyMax')}</span>
+        <span class="value">${stats.hotDay.max.toFixed(1)} ${u} — ${this._monthName(stats.hotDay.month)}</span>
       </div>
       <div class="stat-chip cold">
-        <span class="label">Min annuel</span>
-        <span class="value">${stats.coldDay.min.toFixed(1)} ${u} — ${stats.coldDay.month}</span>
+        <span class="label">${this._t('yearlyMin')}</span>
+        <span class="value">${stats.coldDay.min.toFixed(1)} ${u} — ${this._monthName(stats.coldDay.month)}</span>
       </div>
       <div class="stat-chip">
-        <span class="label">Moyenne annuelle</span>
+        <span class="label">${this._t('yearlyAvg')}</span>
         <span class="value">${stats.yearAvg} ${u}</span>
       </div>
       <div class="stat-chip">
-        <span class="label">Mois enregistrés</span>
+        <span class="label">${this._t('monthsRecorded')}</span>
         <span class="value">${data.length} / 12</span>
       </div>
     `;
@@ -490,19 +589,19 @@ class SensorHistoryCard extends HTMLElement {
     const avg    = (data.reduce((s,d) => s+d.avg, 0) / data.length).toFixed(1);
     el.innerHTML = `
       <div class="stat-chip hot">
-        <span class="label">Jour le plus chaud</span>
+        <span class="label">${this._t('hottestDay')}</span>
         <span class="value">${hotDay.day} ${hotDay.dayName}, ${hotDay.max.toFixed(1)} ${u}</span>
       </div>
       <div class="stat-chip cold">
-        <span class="label">Jour le plus froid</span>
+        <span class="label">${this._t('coldestDay')}</span>
         <span class="value">${cldDay.day} ${cldDay.dayName}, ${cldDay.min.toFixed(1)} ${u}</span>
       </div>
       <div class="stat-chip">
-        <span class="label">Moyenne du mois</span>
+        <span class="label">${this._t('monthlyAvg')}</span>
         <span class="value">${avg} ${u}</span>
       </div>
       <div class="stat-chip">
-        <span class="label">Jours enregistrés</span>
+        <span class="label">${this._t('daysRecorded')}</span>
         <span class="value">${data.length}</span>
       </div>
     `;
@@ -529,18 +628,18 @@ class SensorHistoryCard extends HTMLElement {
     container.innerHTML = `
       <div class="settings-panel">
         <div class="settings-row">
-          <span class="settings-label">Capteur</span>
+          <span class="settings-label">${this._t('settingsSensor')}</span>
           <span class="settings-value">${name}</span>
         </div>
         <div class="settings-row">
-          <span class="settings-label">Entity ID</span>
+          <span class="settings-label">${this._t('settingsEntityId')}</span>
           <span class="settings-value">${entity}</span>
         </div>
         <div class="settings-divider"></div>
         <div class="settings-row settings-row--stack">
-          <span class="settings-label">Sauvegarde</span>
-          <span class="settings-sub">Télécharge une copie de la base SQLite complète (tous les capteurs suivis, toutes les années). Les mesures de l'heure en cours sont enregistrées avant le téléchargement.</span>
-          <button class="settings-btn" id="btn-backup">💾 Télécharger une sauvegarde (.db)</button>
+          <span class="settings-label">${this._t('settingsBackup')}</span>
+          <span class="settings-sub">${this._t('settingsBackupDesc')}</span>
+          <button class="settings-btn" id="btn-backup">${this._t('settingsBackupBtn')}</button>
           <span class="settings-status" id="backup-status"></span>
         </div>
       </div>
@@ -549,7 +648,7 @@ class SensorHistoryCard extends HTMLElement {
     const status = container.querySelector('#backup-status');
     btn.addEventListener('click', async () => {
       btn.disabled    = true;
-      btn.textContent = '⏳ Préparation…';
+      btn.textContent = this._t('settingsBackupBusy');
       status.textContent = '';
       status.className   = 'settings-status';
       try {
@@ -566,14 +665,14 @@ class SensorHistoryCard extends HTMLElement {
         a.click();
         a.remove();
         URL.revokeObjectURL(url);
-        status.textContent = '✓ Sauvegarde téléchargée.';
+        status.textContent = this._t('settingsBackupOk');
         status.className   = 'settings-status settings-status--ok';
       } catch (e) {
-        status.textContent = "✗ Échec du téléchargement — vérifiez la connexion à Home Assistant.";
+        status.textContent = this._t('settingsBackupErr');
         status.className   = 'settings-status settings-status--error';
       } finally {
         btn.disabled    = false;
-        btn.textContent = '💾 Télécharger une sauvegarde (.db)';
+        btn.textContent = this._t('settingsBackupBtn');
       }
     });
   }
@@ -600,17 +699,7 @@ class SensorHistoryCard extends HTMLElement {
   async _renderMonthlyTable(container, data) {
     const u = this._config.unit||'°C';
     if (!data.length) {
-      container.innerHTML = this._loadError
-        ? `<div class="no-data">
-            <div class="no-data-icon">⚠️</div>
-            <div class="no-data-title">Connexion à l'API impossible</div>
-            <div class="no-data-sub">Vérifiez que le jeton d'accès longue durée de la carte est valide et que Home Assistant répond.</div>
-          </div>`
-        : `<div class="no-data">
-            <div class="no-data-icon">📭</div>
-            <div class="no-data-title">Aucune donnée disponible</div>
-            <div class="no-data-sub">Les données seront enregistrées à partir de ce soir à minuit.</div>
-          </div>`;
+      container.innerHTML = this._loadError ? this._errorHtml() : this._stateHtml('📭', 'noDataTitle', 'noDataSubYear');
       return;
     }
     const sorted = [...data].sort((a,b) => {
@@ -634,9 +723,9 @@ class SensorHistoryCard extends HTMLElement {
     container.innerHTML = `
       <table class="data-table">
         <thead><tr>
-          ${th('month','Mois')} ${th('avg',`Avg (${u})`)}
+          ${th('month',this._t('colMonth'))} ${th('avg',`Avg (${u})`)}
           ${th('min',`Min (${u})`)} ${th('max',`Max (${u})`)}
-          <th title="Variation de plus de 0.2° par rapport au mois précédent">Tendance</th>
+          <th title="${this._t('trendTitleMonthly')}">${this._t('colTrend')}</th>
         </tr></thead>
         <tbody>${sorted.map((row, i) => {
           const prev = i > 0 ? sorted[i-1] : null;
@@ -644,7 +733,7 @@ class SensorHistoryCard extends HTMLElement {
           return `<tr>
             <td colspan="1" style="text-align:left">
               <button class="month-btn" data-month="${idx}">
-                ▶ ${String(idx).padStart(2,'0')}. ${row.month}
+                ▶ ${String(idx).padStart(2,'0')}. ${this._monthName(row.month)}
               </button>
             </td>
             <td>${row.avg.toFixed(1)}</td>
@@ -654,7 +743,7 @@ class SensorHistoryCard extends HTMLElement {
           </tr>`;
         }).join('')}</tbody>
       </table>
-      <div class="chart-title" style="margin-top:24px">Variation sur l'année passée (données journalières)</div>
+      <div class="chart-title" style="margin-top:24px">${this._t('chartYearlyTrend')}</div>
       <div class="chart-wrap" style="height:220px"><canvas id="chart-yearly-trend"></canvas></div>`;
     container.querySelectorAll('th[data-col]').forEach(th => {
       const sort = () => {
@@ -692,8 +781,8 @@ class SensorHistoryCard extends HTMLElement {
       const days = (this._dailyData[key] || []).slice().sort((a,b) => a.day - b.day);
       days.forEach(d => {
         dailyPts.push({
-          label:        `${d.day} ${MONTHS_SHORT[slot.monthIdx]} ${slot.year}`,
-          monthLabel:   `${MONTHS_SHORT[slot.monthIdx]} ${slot.year}`,
+          label:        `${d.day} ${MONTHS_SHORT[this._lang][slot.monthIdx]} ${slot.year}`,
+          monthLabel:   `${MONTHS_SHORT[this._lang][slot.monthIdx]} ${slot.year}`,
           isFirstOfMonth: d.day === 1,
           avg: d.avg, min: d.min, max: d.max,
         });
@@ -726,7 +815,7 @@ class SensorHistoryCard extends HTMLElement {
             { label:`Min (${u})`, data: dailyPts.map(p=>parseFloat(p.min.toFixed(1))),
               borderColor:'rgba(79,195,247,0.45)', backgroundColor:'rgba(79,195,247,0.1)',
               borderWidth:1, pointRadius:0, tension:0.3, fill:false },
-            { label:'Tendance', data: trend,
+            { label: this._t('trendLabel'), data: trend,
               borderColor:'rgba(200,200,200,0.45)', backgroundColor:'transparent',
               borderWidth:1.5, borderDash:[5,4], pointRadius:0, tension:0, fill:false }
           ]
@@ -762,7 +851,7 @@ class SensorHistoryCard extends HTMLElement {
     const maxAvg = Math.max(...data.map(d => d.avg));
     const now    = new Date();
     container.innerHTML = `
-      <div class="chart-title">Température Moyenne par Mois</div>
+      <div class="chart-title">${this._t('chartMonthlyAvg')}</div>
       <div class="chart-wrap"><canvas id="chart-bars"></canvas></div>`;
     this._onChartReady('chart-bars', () => {
       const ctx = this.shadowRoot.getElementById('chart-bars')?.getContext('2d');
@@ -770,7 +859,7 @@ class SensorHistoryCard extends HTMLElement {
       this._charts.bars = new Chart(ctx, {
         type: 'bar',
         data: {
-          labels: data.map(d => `${d.monthShort} ${d.year}`),
+          labels: data.map(d => `${this._monthShort(d.month)} ${d.year}`),
           datasets: [{
             data: data.map(d => parseFloat(d.avg.toFixed(1))),
             backgroundColor: data.map((d,i) => {
@@ -803,7 +892,7 @@ class SensorHistoryCard extends HTMLElement {
     const u = this._config.unit||'°C';
     if (!data.length) { container.innerHTML = this._emptyChartHtml(); return; }
     container.innerHTML = `
-      <div class="chart-title">Variation de température — Min / Moy / Max</div>
+      <div class="chart-title">${this._t('chartMonthlyVar')}</div>
       <div class="chart-wrap"><canvas id="chart-var"></canvas></div>`;
     this._onChartReady('chart-var', () => {
       const ctx = this.shadowRoot.getElementById('chart-var')?.getContext('2d');
@@ -811,7 +900,7 @@ class SensorHistoryCard extends HTMLElement {
       this._charts.variation = new Chart(ctx, {
         type: 'line',
         data: {
-          labels: data.map(d => `${d.monthShort} ${d.year}`),
+          labels: data.map(d => `${this._monthShort(d.month)} ${d.year}`),
           datasets: [
             { label:`Max (${u})`, data: data.map(d=>parseFloat(d.max.toFixed(1))),
               borderColor:'rgba(79,195,247,0.6)', backgroundColor:'rgba(79,195,247,0.25)',
@@ -841,7 +930,7 @@ class SensorHistoryCard extends HTMLElement {
   }
 
   async _renderCompare(container) {
-    container.innerHTML = `<div class="loading"><div class="spinner"></div> Chargement…</div>`;
+    container.innerHTML = `<div class="loading"><div class="spinner"></div> ${this._t('loading')}</div>`;
     const years = [this._currentYear, this._currentYear-1, this._currentYear-2];
     for (const y of years) { if (!this._data[y]) await this._loadMonthly(y); }
     if (years.every(y => !(this._data[y]||[]).length)) {
@@ -851,7 +940,7 @@ class SensorHistoryCard extends HTMLElement {
     const u      = this._config.unit||'°C';
     const colors = ['#4fc3f7','#ffca28','#ef9a9a'];
     container.innerHTML = `
-      <div class="chart-title">Comparaison — ${years.join(' / ')}</div>
+      <div class="chart-title">${this._t('chartCompare')} — ${years.join(' / ')}</div>
       <div class="chart-wrap"><canvas id="chart-cmp"></canvas></div>`;
     this._onChartReady('chart-cmp', () => {
       const ctx = this.shadowRoot.getElementById('chart-cmp')?.getContext('2d');
@@ -859,10 +948,10 @@ class SensorHistoryCard extends HTMLElement {
       this._charts.compare = new Chart(ctx, {
         type: 'bar',
         data: {
-          labels: MONTHS_SHORT,
+          labels: MONTHS_SHORT[this._lang],
           datasets: years.map((y,i) => ({
             label: String(y),
-            data: MONTHS_SHORT.map((_,mi) => {
+            data: MONTHS_FR.map((_,mi) => {
               const d = (this._data[y]||[]).find(r => MONTHS_FR.indexOf(r.month) === mi);
               return d ? parseFloat(d.avg.toFixed(1)) : null;
             }),
@@ -891,17 +980,7 @@ class SensorHistoryCard extends HTMLElement {
   _renderDailyTable(container, data) {
     const u = this._config.unit||'°C';
     if (!data.length) {
-      container.innerHTML = this._loadError
-        ? `<div class="no-data">
-            <div class="no-data-icon">⚠️</div>
-            <div class="no-data-title">Connexion à l'API impossible</div>
-            <div class="no-data-sub">Vérifiez que le jeton d'accès longue durée de la carte est valide et que Home Assistant répond.</div>
-          </div>`
-        : `<div class="no-data">
-            <div class="no-data-icon">📭</div>
-            <div class="no-data-title">Aucune donnée pour ce mois</div>
-            <div class="no-data-sub">Ce mois n'a pas encore été enregistré en base.</div>
-          </div>`;
+      container.innerHTML = this._loadError ? this._errorHtml() : this._stateHtml('📭', 'noDataTitleMonth', 'noDataSubMonth');
       return;
     }
     const trendIcon = (curr, prev) => {
@@ -911,16 +990,16 @@ class SensorHistoryCard extends HTMLElement {
       return '<span class="trend-same">⚪ =</span>';
     };
     container.innerHTML = `
-      <div class="chart-title">Température moyenne</div>
+      <div class="chart-title">${this._t('chartDailyAvg')}</div>
       <div class="chart-wrap"><canvas id="chart-daily-bars"></canvas></div>
-      <div class="chart-title" style="margin-top:16px">Variation de température</div>
+      <div class="chart-title" style="margin-top:16px">${this._t('chartDailyVar')}</div>
       <div class="chart-wrap"><canvas id="chart-daily-var"></canvas></div>
       <table class="data-table" style="margin-top:24px">
         <thead><tr>
           <th style="text-align:right">#</th>
-          <th style="text-align:left">Jour</th>
+          <th style="text-align:left">${this._t('colDay')}</th>
           <th>Avg (${u})</th><th>Min (${u})</th><th>Max (${u})</th>
-          <th title="Variation de plus de 0.1° par rapport au jour précédent">Tendance</th>
+          <th title="${this._t('trendTitleDaily')}">${this._t('colTrend')}</th>
         </tr></thead>
         <tbody>${data.map((row, i) => `
           <tr>
@@ -954,7 +1033,7 @@ class SensorHistoryCard extends HTMLElement {
     this._charts.dailyBars = new Chart(ctx, {
       type: 'bar',
       data: {
-        labels: allDays.map(day => `${day} ${MONTHS_SHORT[month-1]}`),
+        labels: allDays.map(day => `${day} ${MONTHS_SHORT[this._lang][month-1]}`),
         datasets: [{
           data: avgs,
           backgroundColor: avgs.map(v => {
@@ -969,7 +1048,7 @@ class SensorHistoryCard extends HTMLElement {
       options: {
         responsive: true, maintainAspectRatio: false,
         plugins: { legend:{display:false},
-          tooltip: { callbacks: { label: c => c.raw !== null ? ` ${c.raw} ${u}` : ' Pas de données' } } },
+          tooltip: { callbacks: { label: c => c.raw !== null ? ` ${c.raw} ${u}` : ` ${this._t('noDataPoint')}` } } },
         scales: {
           x: { ticks:{color:'#7eb8d4',font:{size:10},maxRotation:45}, grid:{color:'rgba(255,255,255,0.05)'} },
           y: { ticks:{color:'#7eb8d4',callback:v=>`${v}°`}, grid:{color:'rgba(255,255,255,0.07)'} }
@@ -992,7 +1071,7 @@ class SensorHistoryCard extends HTMLElement {
     this._onChartReady('chart-daily-var', () => {
     const ctx = this.shadowRoot.getElementById('chart-daily-var')?.getContext('2d');
     if (!ctx) return;
-    const labels = allDays.map(day => `${day} ${MONTHS_SHORT[month-1]}`);
+    const labels = allDays.map(day => `${day} ${MONTHS_SHORT[this._lang][month-1]}`);
     this._charts.dailyVar = new Chart(ctx, {
       type: 'line',
       data: {
@@ -1042,12 +1121,11 @@ const EDITOR_SCHEMA = [
   { name: 'entity', required: true, selector: { entity: { domain: 'sensor' } } },
   { name: 'name',   selector: { text: {} } },
   { name: 'unit',   selector: { text: {} } },
+  { name: 'language', selector: { select: { mode: 'dropdown', options: [
+    { value: 'fr', label: 'Français' },
+    { value: 'en', label: 'English' },
+  ] } } },
 ];
-const EDITOR_LABELS = {
-  entity: 'Capteur',
-  name:   'Nom affiché (facultatif)',
-  unit:   'Unité (ex. °C — facultatif)',
-};
 
 class SensorHistoryCardEditor extends HTMLElement {
   setConfig(config) {
@@ -1062,10 +1140,16 @@ class SensorHistoryCardEditor extends HTMLElement {
 
   _render() {
     if (!this._hass || !this._config) return;
+    const lang = this._config.language === 'en' ? 'en' : 'fr';
+    const labels = {
+      entity: I18N[lang].editorSensor,
+      name:   I18N[lang].editorName,
+      unit:   I18N[lang].editorUnit,
+      language: I18N[lang].editorLanguage,
+    };
     if (!this._form) {
       this._form = document.createElement('ha-form');
       this._form.schema = EDITOR_SCHEMA;
-      this._form.computeLabel = (s) => EDITOR_LABELS[s.name] || s.name;
       this._form.addEventListener('value-changed', (ev) => {
         ev.stopPropagation();
         this.dispatchEvent(new CustomEvent('config-changed', {
@@ -1074,6 +1158,7 @@ class SensorHistoryCardEditor extends HTMLElement {
       });
       this.appendChild(this._form);
     }
+    this._form.computeLabel = (s) => labels[s.name] || s.name;
     this._form.hass = this._hass;
     this._form.data = this._config;
   }

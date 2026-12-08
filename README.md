@@ -64,7 +64,10 @@ type: custom:sensor-history-card
 entity: sensor.temperature_entree
 name: Température Entrée
 unit: °C
+language: fr   # ou "en" — facultatif, "fr" par défaut
 ```
+
+La langue se change aussi via l'éditeur visuel de la carte (icône "éditeur visuel" dans la boîte de dialogue de configuration).
 
 ---
 
