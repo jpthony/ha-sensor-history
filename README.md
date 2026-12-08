@@ -14,6 +14,10 @@ Capteur HA  →  custom_component Python  →  SQLite  →  Carte Lovelace JS
 
 ## Installation
 
+[![Ouvrir dans HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=jpthony&repository=sensor-history&category=integration)
+
+Clique sur le badge ci-dessus (nécessite HACS déjà installé sur ton Home Assistant), confirme l'ajout du dépôt, puis télécharge "Sensor History (SQLite)" depuis HACS → Intégrations et redémarre HA.
+
 ### 1. Backend Python (custom_component)
 
 Copier le dossier `custom_components/sensor_history/` dans votre dossier de configuration HA :
