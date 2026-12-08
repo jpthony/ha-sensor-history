@@ -586,7 +586,7 @@ class SensorHistoryCard extends HTMLElement {
     const data      = this._dailyData[key] || [];
     const container = this.shadowRoot.getElementById('tab-content');
     this._renderDailyTable(container, data);
-    // Les graphiques s'ajoutent APRÈS le tableau
+    // Les canvas existent déjà dans le DOM (au-dessus du tableau) ; Chart.js s'y attache ensuite
     setTimeout(() => {
       this._renderDailyBars(data);
       this._renderDailyVariation(data);
@@ -911,7 +911,11 @@ class SensorHistoryCard extends HTMLElement {
       return '<span class="trend-same">⚪ =</span>';
     };
     container.innerHTML = `
-      <table class="data-table" style="margin-bottom:20px">
+      <div class="chart-title">Température moyenne</div>
+      <div class="chart-wrap"><canvas id="chart-daily-bars"></canvas></div>
+      <div class="chart-title" style="margin-top:16px">Variation de température</div>
+      <div class="chart-wrap"><canvas id="chart-daily-var"></canvas></div>
+      <table class="data-table" style="margin-top:24px">
         <thead><tr>
           <th style="text-align:right">#</th>
           <th style="text-align:left">Jour</th>
@@ -929,10 +933,6 @@ class SensorHistoryCard extends HTMLElement {
           </tr>`).join('')}
         </tbody>
       </table>
-      <div class="chart-title">Température moyenne</div>
-      <div class="chart-wrap"><canvas id="chart-daily-bars"></canvas></div>
-      <div class="chart-title" style="margin-top:16px">Variation de température</div>
-      <div class="chart-wrap"><canvas id="chart-daily-var"></canvas></div>
     `;
   }
 
