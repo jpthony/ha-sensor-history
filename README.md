@@ -1,9 +1,11 @@
 # sensor-history-card
 
-Carte Lovelace custom pour Home Assistant - historique longue durée d'un capteur.
-Reproduit les graphiques de Domoticz (tableau mensuel, barres, courbe variation, comparaison N vs N-1).
+[English](README.en.md) | **Français**
 
 [![Buy Me A Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-FFDD00?style=flat&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/jpthony)
+
+Carte Lovelace custom pour Home Assistant - historique longue durée d'un capteur.
+Reproduit les graphiques de Domoticz (tableau mensuel, barres, courbe variation, comparaison N vs N-1).
 
 ## Architecture
 
