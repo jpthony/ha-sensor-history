@@ -226,7 +226,7 @@ Returns a summary of the import:
 
 ### GET - Export CSV
 
-Downloads a sensor's complete history as CSV (`date,min,max,avg,samples`).
+Downloads a sensor's complete history as CSV (`entity_id,date,min,max,avg,samples`).
 Also available from the card: ⚙️ Settings tab → "Export as CSV".
 
 ```bash
@@ -237,11 +237,13 @@ curl -H "Authorization: Bearer TOKEN" \
 
 ### POST - Import CSV
 
-Imports a CSV file in the same format (`date,min,max,avg,samples`, with a header row).
+Imports a CSV file in the same format (`entity_id,date,min,max,avg,samples`, with a header row;
+the `entity_id` column is optional, for compatibility with older exports).
 Unlike the recorder import, **this import overwrites** any day already present for the dates in
 the file - it's an explicit action on data the user is deliberately supplying themselves (restoring
 a backup, a bulk correction, a migration from another system). Malformed rows (invalid date,
-non-numeric value) are skipped and counted separately.
+non-numeric value) are skipped and counted separately; a row whose `entity_id` doesn't match the
+request's is also skipped (counted separately) instead of being imported onto the wrong sensor.
 
 Also available from the card: ⚙️ Settings tab → "Import a CSV" (file picker).
 
@@ -257,7 +259,7 @@ curl -X POST \
 
 Returns a summary of the import:
 ```json
-{"entity_id": "sensor.outdoor_temperature", "imported_rows": 365, "skipped_rows": 0, "first_date": "2025-01-01", "last_date": "2025-12-31"}
+{"entity_id": "sensor.outdoor_temperature", "imported_rows": 365, "skipped_rows": 0, "mismatched_rows": 0, "first_date": "2025-01-01", "last_date": "2025-12-31"}
 ```
 
 ---

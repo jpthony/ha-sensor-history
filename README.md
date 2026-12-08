@@ -225,7 +225,7 @@ Retourne un résumé de l'import :
 
 ### GET - Export CSV
 
-Télécharge l'historique complet d'un capteur au format CSV (`date,min,max,avg,samples`).
+Télécharge l'historique complet d'un capteur au format CSV (`entity_id,date,min,max,avg,samples`).
 Accessible aussi depuis la carte : onglet ⚙️ Paramètres → "Exporter en CSV".
 
 ```bash
@@ -236,11 +236,14 @@ curl -H "Authorization: Bearer TOKEN" \
 
 ### POST - Import CSV
 
-Importe un fichier CSV au même format (`date,min,max,avg,samples`, avec en-tête).
+Importe un fichier CSV au même format (`entity_id,date,min,max,avg,samples`, avec en-tête ;
+la colonne `entity_id` est optionnelle pour la compatibilité avec d'anciens exports).
 Contrairement à l'import recorder, **cet import écrase** les journées déjà présentes pour les
 dates du fichier - c'est une action explicite de l'utilisateur sur des données qu'il fournit
 lui-même (restauration d'un export, correction en masse, migration depuis un autre système).
-Les lignes malformées (date invalide, valeur non numérique) sont ignorées et comptées à part.
+Les lignes malformées (date invalide, valeur non numérique) sont ignorées et comptées à part ;
+si le fichier précise un `entity_id` différent de celui de la requête, ces lignes sont aussi
+ignorées (comptées séparément) plutôt qu'importées sur le mauvais capteur.
 
 Accessible aussi depuis la carte : onglet ⚙️ Paramètres → "Importer un CSV" (sélection de fichier).
 
@@ -256,7 +259,7 @@ curl -X POST \
 
 Retourne un résumé de l'import :
 ```json
-{"entity_id": "sensor.temperature_entree", "imported_rows": 365, "skipped_rows": 0, "first_date": "2025-01-01", "last_date": "2025-12-31"}
+{"entity_id": "sensor.temperature_entree", "imported_rows": 365, "skipped_rows": 0, "mismatched_rows": 0, "first_date": "2025-01-01", "last_date": "2025-12-31"}
 ```
 
 ---

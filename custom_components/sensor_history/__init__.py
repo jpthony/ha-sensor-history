@@ -258,18 +258,24 @@ class SensorHistoryRecorder:
         conn.close()
         buf = io.StringIO()
         writer = csv.writer(buf)
-        writer.writerow(["date", "min", "max", "avg", "samples"])
-        writer.writerows(rows)
+        writer.writerow(["entity_id", "date", "min", "max", "avg", "samples"])
+        writer.writerows((entity_id, *row) for row in rows)
         return buf.getvalue()
 
     def import_csv(self, entity_id: str, csv_text: str) -> dict:
-        """Importe un CSV (date,min,max,avg,samples) ; écrase les journées déjà présentes
-        (action explicite de l'utilisateur, contrairement à l'import automatique du recorder)."""
+        """Importe un CSV (entity_id,date,min,max,avg,samples) ; écrase les journées déjà
+        présentes (action explicite de l'utilisateur, contrairement à l'import automatique
+        du recorder). Une colonne entity_id absente est tolérée (anciens exports) ; si elle
+        est présente, une ligne pour un autre capteur est ignorée plutôt qu'importée ici."""
         reader = csv.DictReader(io.StringIO(csv_text))
         conn = sqlite3.connect(self.db_path)
         c    = conn.cursor()
-        imported, skipped = [], 0
+        imported, skipped, mismatched = [], 0, 0
         for row in reader:
+            row_entity = (row.get("entity_id") or "").strip()
+            if row_entity and row_entity != entity_id:
+                mismatched += 1
+                continue
             try:
                 target_date = date.fromisoformat(row["date"].strip())
                 min_v = round(float(row["min"]), 2)
@@ -292,12 +298,13 @@ class SensorHistoryRecorder:
         conn.commit()
         conn.close()
         imported.sort()
-        _LOGGER.info("sensor_history: import CSV %s → %d lignes (%d ignorées)",
-                     entity_id, len(imported), skipped)
+        _LOGGER.info("sensor_history: import CSV %s → %d lignes (%d ignorées, %d autre capteur)",
+                     entity_id, len(imported), skipped, mismatched)
         return {
             "entity_id": entity_id,
             "imported_rows": len(imported),
             "skipped_rows": skipped,
+            "mismatched_rows": mismatched,
             "first_date": imported[0]  if imported else None,
             "last_date":  imported[-1] if imported else None,
         }

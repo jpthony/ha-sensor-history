@@ -84,7 +84,7 @@ const I18N = {
     settingsImportEmpty: 'Aucune nouvelle donnée trouvée. Vérifiez que ce capteur a des statistiques long terme dans Home Assistant (state_class: measurement).',
     settingsImportErr: "✗ Échec de l'import - vérifiez la connexion à Home Assistant.",
     settingsCsv: 'Export / Import CSV',
-    settingsCsvDesc: "Exporte l'historique de ce capteur en CSV (date,min,max,avg,samples), ou importe un fichier CSV dans ce format. L'import écrase les journées déjà présentes en base pour les dates du fichier.",
+    settingsCsvDesc: "Exporte l'historique de ce capteur en CSV (entity_id,date,min,max,avg,samples), ou importe un fichier CSV dans ce format. Une ligne pour un autre capteur est ignorée. L'import écrase les journées déjà présentes en base pour les dates du fichier.",
     settingsCsvExportBtn: '📄 Exporter en CSV',
     settingsCsvImportBtn: '📂 Importer un CSV',
     settingsCsvBusy: '⏳ Traitement…',
@@ -92,7 +92,9 @@ const I18N = {
     settingsCsvExportErr: "✗ Échec de l'export - vérifiez la connexion à Home Assistant.",
     settingsCsvImportOk: '✓ {n} ligne(s) importée(s) ({from} → {to}){skippedTxt}.',
     settingsCsvImportSkipped: ', {k} ignorée(s)',
-    settingsCsvImportEmpty: 'Aucune ligne valide dans ce fichier. Format attendu : date,min,max,avg,samples.',
+    settingsCsvImportMismatch: ', {m} pour un autre capteur',
+    settingsCsvImportAllMismatch: "✗ Ce fichier contient {m} ligne(s) pour un autre capteur (entity_id différent) - rien n'a été importé ici.",
+    settingsCsvImportEmpty: 'Aucune ligne valide dans ce fichier. Format attendu : entity_id,date,min,max,avg,samples.',
     settingsCsvImportErr: "✗ Échec de l'import - vérifiez le fichier et la connexion à Home Assistant.",
     configEntityRequired: 'sensor-history-card: "entity" est obligatoire dans la configuration de la carte.',
     editorSensor: 'Capteur', editorName: 'Nom affiché (facultatif)',
@@ -137,7 +139,7 @@ const I18N = {
     settingsImportEmpty: 'No new data found. Check that this sensor has long-term statistics in Home Assistant (state_class: measurement).',
     settingsImportErr: '✗ Import failed - check the connection to Home Assistant.',
     settingsCsv: 'CSV export / import',
-    settingsCsvDesc: "Exports this sensor's history as CSV (date,min,max,avg,samples), or imports a CSV file in that format. Importing overwrites any day already in the database for the dates in the file.",
+    settingsCsvDesc: "Exports this sensor's history as CSV (entity_id,date,min,max,avg,samples), or imports a CSV file in that format. A row for another sensor is skipped. Importing overwrites any day already in the database for the dates in the file.",
     settingsCsvExportBtn: '📄 Export as CSV',
     settingsCsvImportBtn: '📂 Import a CSV',
     settingsCsvBusy: '⏳ Processing…',
@@ -145,7 +147,9 @@ const I18N = {
     settingsCsvExportErr: '✗ Export failed - check the connection to Home Assistant.',
     settingsCsvImportOk: '✓ Imported {n} row(s) ({from} → {to}){skippedTxt}.',
     settingsCsvImportSkipped: ', {k} skipped',
-    settingsCsvImportEmpty: 'No valid rows in this file. Expected format: date,min,max,avg,samples.',
+    settingsCsvImportMismatch: ', {m} for another sensor',
+    settingsCsvImportAllMismatch: "✗ This file contains {m} row(s) for another sensor (different entity_id) - nothing was imported here.",
+    settingsCsvImportEmpty: 'No valid rows in this file. Expected format: entity_id,date,min,max,avg,samples.',
     settingsCsvImportErr: '✗ Import failed - check the file and the connection to Home Assistant.',
     configEntityRequired: 'sensor-history-card: "entity" is required in the card configuration.',
     editorSensor: 'Sensor', editorName: 'Display name (optional)',
@@ -158,7 +162,7 @@ const I18N = {
 // ─────────────────────────────────────────────────────────────────────────────
 const TEMPLATE = `
 <style>
-  :host { display:block; font-family:'Segoe UI',system-ui,sans-serif; }
+  :host { display:block; font-family:'Segoe UI',system-ui,sans-serif; container-type:inline-size; }
   .card {
     background: linear-gradient(160deg,#0d1b2a 0%,#1a2744 60%,#0f2233 100%);
     border-radius:12px; overflow:hidden; color:#e0eaff;
@@ -259,6 +263,7 @@ const TEMPLATE = `
   .settings-panel { display:flex; flex-direction:column; gap:12px; }
   .settings-row { display:flex; justify-content:space-between; align-items:center; font-size:0.85rem; }
   .settings-row--stack { flex-direction:column; align-items:flex-start; gap:8px; }
+  .settings-btn-group { display:flex; gap:8px; flex-wrap:wrap; }
   .settings-label { color:#7eb8d4; font-size:0.7rem; text-transform:uppercase; letter-spacing:0.05em; }
   .settings-value { color:#e0f0ff; }
   .settings-sub { color:#7eb8d4; font-size:0.82rem; max-width:420px; }
@@ -266,7 +271,7 @@ const TEMPLATE = `
   .settings-btn {
     background:rgba(79,195,247,0.15); border:1px solid rgba(79,195,247,0.3);
     color:#4fc3f7; border-radius:6px; padding:8px 14px; cursor:pointer;
-    font-size:0.85rem; transition:background 0.2s;
+    font-size:0.85rem; transition:background 0.2s; box-sizing:border-box;
   }
   .settings-btn:hover:not(:disabled) { background:rgba(79,195,247,0.3); }
   .settings-btn:disabled { opacity:0.6; cursor:default; }
@@ -300,6 +305,18 @@ const TEMPLATE = `
   .no-data-icon  { font-size:2.5rem; }
   .no-data-title { font-size:1rem; font-weight:600; color:#c8dff0; }
   .no-data-sub   { font-size:0.82rem; color:#7eb8d4; text-align:center; max-width:280px; }
+
+  /* Mobile: reacts to the card's own width (container query), not the viewport -
+     this card can sit in a narrow dashboard column even on a wide screen. */
+  @container (max-width: 480px) {
+    .tab { padding:12px 14px; min-height:44px; }
+    .table-scroll { overflow-x:auto; -webkit-overflow-scrolling:touch; margin:0 -20px; padding:0 20px; }
+    .data-table th, .data-table td { padding:10px; }
+    .month-btn { padding:10px 0; min-height:44px; }
+    .settings-row { flex-wrap:wrap; row-gap:6px; }
+    .settings-btn-group { flex-direction:column; }
+    .settings-btn { width:100%; min-height:44px; }
+  }
 </style>
 
 <div class="card">
@@ -682,7 +699,7 @@ class SensorHistoryCard extends HTMLElement {
         <div class="settings-row settings-row--stack">
           <span class="settings-label">${this._t('settingsCsv')}</span>
           <span class="settings-sub">${this._t('settingsCsvDesc')}</span>
-          <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <div class="settings-btn-group">
             <button class="settings-btn" id="btn-csv-export">${this._t('settingsCsvExportBtn')}</button>
             <button class="settings-btn" id="btn-csv-import">${this._t('settingsCsvImportBtn')}</button>
           </div>
@@ -793,9 +810,12 @@ class SensorHistoryCard extends HTMLElement {
         if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
         const result = await resp.json();
         if (result.imported_rows > 0) {
-          const skippedTxt = result.skipped_rows > 0
+          let skippedTxt = result.skipped_rows > 0
             ? this._t('settingsCsvImportSkipped').replace('{k}', result.skipped_rows)
             : '';
+          if (result.mismatched_rows > 0) {
+            skippedTxt += this._t('settingsCsvImportMismatch').replace('{m}', result.mismatched_rows);
+          }
           csvStatus.textContent = this._t('settingsCsvImportOk')
             .replace('{n}', result.imported_rows)
             .replace('{from}', result.first_date)
@@ -804,6 +824,9 @@ class SensorHistoryCard extends HTMLElement {
           csvStatus.className = 'settings-status settings-status--ok';
           await this._initYearSelect();
           await this._loadMonthly(this._currentYear);
+        } else if (result.mismatched_rows > 0) {
+          csvStatus.textContent = this._t('settingsCsvImportAllMismatch').replace('{m}', result.mismatched_rows);
+          csvStatus.className   = 'settings-status settings-status--error';
         } else {
           csvStatus.textContent = this._t('settingsCsvImportEmpty');
           csvStatus.className   = 'settings-status';
@@ -894,7 +917,7 @@ class SensorHistoryCard extends HTMLElement {
       return `<th class="${active}" data-col="${col}" tabindex="0" role="button" aria-sort="${sort}">${label}<span class="sort-arrow">${arr}</span></th>`;
     };
     container.innerHTML = `
-      <table class="data-table">
+      <div class="table-scroll"><table class="data-table">
         <thead><tr>
           ${th('month',this._t('colMonth'))} ${th('avg',`Avg (${u})`)}
           ${th('min',`Min (${u})`)} ${th('max',`Max (${u})`)}
@@ -915,7 +938,7 @@ class SensorHistoryCard extends HTMLElement {
             <td>${trendIcon(row, prev)}</td>
           </tr>`;
         }).join('')}</tbody>
-      </table>
+      </table></div>
       <div class="chart-title" style="margin-top:24px">${this._t('chartYearlyTrend')}</div>
       <div class="chart-wrap" style="height:220px"><canvas id="chart-yearly-trend"></canvas></div>`;
     container.querySelectorAll('th[data-col]').forEach(th => {
@@ -1167,7 +1190,7 @@ class SensorHistoryCard extends HTMLElement {
       <div class="chart-wrap"><canvas id="chart-daily-bars"></canvas></div>
       <div class="chart-title" style="margin-top:16px">${this._t('chartDailyVar')}</div>
       <div class="chart-wrap"><canvas id="chart-daily-var"></canvas></div>
-      <table class="data-table" style="margin-top:24px">
+      <div class="table-scroll"><table class="data-table" style="margin-top:24px">
         <thead><tr>
           <th style="text-align:right">#</th>
           <th style="text-align:left">${this._t('colDay')}</th>
@@ -1184,7 +1207,7 @@ class SensorHistoryCard extends HTMLElement {
             <td>${trendIcon(row, i>0 ? data[i-1] : null)}</td>
           </tr>`).join('')}
         </tbody>
-      </table>
+      </table></div>
     `;
   }
 
