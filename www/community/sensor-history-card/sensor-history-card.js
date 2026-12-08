@@ -104,7 +104,6 @@ const TEMPLATE = `
     text-transform:uppercase; letter-spacing:0.04em; cursor:pointer; user-select:none;
   }
   .data-table th:first-child  { text-align:left; }
-  .data-table th:nth-child(2) { text-align:left; }
   .data-table th:hover { background:rgba(79,195,247,0.2); }
   .data-table th.sorted .sort-arrow { opacity:1; }
   .data-table th .sort-arrow { margin-left:4px; opacity:0.4; }
@@ -113,7 +112,7 @@ const TEMPLATE = `
     border-bottom:1px solid rgba(255,255,255,0.05); color:#c8dff0;
   }
   .data-table td:first-child  { text-align:right; color:#7eb8d4; font-size:0.8rem; width:1px; white-space:nowrap; }
-  .data-table td:nth-child(2) { text-align:left; color:#e0f0ff; }
+  .data-table td.col-name { text-align:left; color:#e0f0ff; }
   .data-table tr:hover td     { background:rgba(255,255,255,0.04); }
   .data-table tr:last-child td { border-bottom:none; }
   .trend-up   { color:#ff7043; }
@@ -237,10 +236,30 @@ class SensorHistoryCard extends HTMLElement {
     });
   }
 
-  setConfig(config) { this._config = config; }
+  _emptyChartHtml() {
+    return this._loadError
+      ? `<div class="no-data">
+          <div class="no-data-icon">⚠️</div>
+          <div class="no-data-title">Connexion à l'API impossible</div>
+          <div class="no-data-sub">Vérifiez que le jeton d'accès longue durée de la carte est valide et que Home Assistant répond.</div>
+        </div>`
+      : `<div class="no-data">
+          <div class="no-data-icon">📭</div>
+          <div class="no-data-title">Aucune donnée disponible</div>
+          <div class="no-data-sub">Consultez l'onglet Tableau mensuel pour plus de détails.</div>
+        </div>`;
+  }
+
+  setConfig(config) {
+    if (!config.entity) {
+      throw new Error('sensor-history-card: "entity" est obligatoire dans la configuration de la carte.');
+    }
+    this._config = config;
+  }
 
   set hass(hass) {
-    if (!this._initialized) { this._hass = hass; this._init(); }
+    this._hass = hass;
+    if (!this._initialized) { this._init(); }
   }
 
   async _init() {
@@ -540,7 +559,7 @@ class SensorHistoryCard extends HTMLElement {
         <thead><tr>
           ${th('month','Mois')} ${th('avg',`Avg (${u})`)}
           ${th('min',`Min (${u})`)} ${th('max',`Max (${u})`)}
-          <th>Tendance</th>
+          <th title="Variation de plus de 0.2° par rapport au mois précédent">Tendance</th>
         </tr></thead>
         <tbody>${sorted.map((row, i) => {
           const prev = i > 0 ? sorted[i-1] : null;
@@ -661,7 +680,8 @@ class SensorHistoryCard extends HTMLElement {
   }
 
   _renderMonthlyBars(container, data) {
-    const u     = this._config.unit||'°C';
+    const u = this._config.unit||'°C';
+    if (!data.length) { container.innerHTML = this._emptyChartHtml(); return; }
     const maxAvg = Math.max(...data.map(d => d.avg));
     const now    = new Date();
     container.innerHTML = `
@@ -694,7 +714,8 @@ class SensorHistoryCard extends HTMLElement {
           },
           onClick: (e, els) => {
             if (els.length) this._drillInto(MONTHS_FR.indexOf(data[els[0].index].month) + 1);
-          }
+          },
+          onHover: (e, els) => { e.native.target.style.cursor = els.length ? 'pointer' : 'default'; }
         },
         plugins: [BAR_LABELS_PLUGIN]
       });
@@ -703,6 +724,7 @@ class SensorHistoryCard extends HTMLElement {
 
   _renderMonthlyVariation(container, data) {
     const u = this._config.unit||'°C';
+    if (!data.length) { container.innerHTML = this._emptyChartHtml(); return; }
     container.innerHTML = `
       <div class="chart-title">Variation de température — Min / Moy / Max</div>
       <div class="chart-wrap"><canvas id="chart-var"></canvas></div>`;
@@ -745,6 +767,10 @@ class SensorHistoryCard extends HTMLElement {
     container.innerHTML = `<div class="loading"><div class="spinner"></div> Chargement…</div>`;
     const years = [this._currentYear, this._currentYear-1, this._currentYear-2];
     for (const y of years) { if (!this._data[y]) await this._loadMonthly(y); }
+    if (years.every(y => !(this._data[y]||[]).length)) {
+      container.innerHTML = this._emptyChartHtml();
+      return;
+    }
     const u      = this._config.unit||'°C';
     const colors = ['#4fc3f7','#ffca28','#ef9a9a'];
     container.innerHTML = `
@@ -767,7 +793,7 @@ class SensorHistoryCard extends HTMLElement {
           }))
         },
         options: {
-          responsive: true, maintainAspectRatio: false, interaction: {mode:'index'},
+          responsive: true, maintainAspectRatio: false, interaction: {mode:'index', intersect:false},
           plugins: {
             legend: { labels:{color:'#7eb8d4',font:{size:11}} },
             tooltip: { callbacks: { label: c => ` ${c.dataset.label}: ${c.raw} ${u}` } }
@@ -813,12 +839,12 @@ class SensorHistoryCard extends HTMLElement {
           <th style="text-align:right">#</th>
           <th style="text-align:left">Jour</th>
           <th>Avg (${u})</th><th>Min (${u})</th><th>Max (${u})</th>
-          <th>Tendance</th>
+          <th title="Variation de plus de 0.1° par rapport au jour précédent">Tendance</th>
         </tr></thead>
         <tbody>${data.map((row, i) => `
           <tr>
             <td>${row.day}</td>
-            <td style="text-align:left">${row.dayName}</td>
+            <td class="col-name" style="text-align:left">${row.dayName}</td>
             <td>${row.avg.toFixed(1)}</td>
             <td>${row.min.toFixed(1)}</td>
             <td>${row.max.toFixed(1)}</td>
@@ -826,7 +852,7 @@ class SensorHistoryCard extends HTMLElement {
           </tr>`).join('')}
         </tbody>
       </table>
-      <div class="chart-title" id="daily-bars-title">Température moyenne</div>
+      <div class="chart-title">Température moyenne</div>
       <div class="chart-wrap"><canvas id="chart-daily-bars"></canvas></div>
       <div class="chart-title" style="margin-top:16px">Variation de température</div>
       <div class="chart-wrap"><canvas id="chart-daily-var"></canvas></div>
@@ -857,7 +883,7 @@ class SensorHistoryCard extends HTMLElement {
           backgroundColor: avgs.map(v => {
             if (v === null) return 'transparent';
             if (v === maxAvg) return '#ef5350';
-            if (v === minAvg) return '#1565c0';
+            if (v === minAvg) return '#4fc3f7';
             return '#29b6f6';
           }),
           borderRadius: 3, borderSkipped: false,
