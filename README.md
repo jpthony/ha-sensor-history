@@ -104,7 +104,7 @@ CREATE TABLE daily_stats (
 
 ## API REST
 
-Le composant expose 8 endpoints authentifiés (token longue durée requis).
+Le composant expose 10 endpoints authentifiés (token longue durée requis).
 
 > **Créer un token** : Profil HA → Jetons d'accès longue durée → Créer un jeton
 
@@ -193,6 +193,42 @@ Retourne un résumé de l'import :
 {"entity_id": "sensor.temperature_entree", "imported_days": 742, "first_date": "2023-11-02", "last_date": "2025-12-07"}
 ```
 
+### GET — Export CSV
+
+Télécharge l'historique complet d'un capteur au format CSV (`date,min,max,avg,samples`).
+Accessible aussi depuis la carte : onglet ⚙️ Paramètres → "Exporter en CSV".
+
+```bash
+curl -H "Authorization: Bearer TOKEN" \
+  "http://[IP-HA]:8123/api/sensor_history/export_csv?entity_id=sensor.temperature_entree" \
+  -o historique.csv
+```
+
+### POST — Import CSV
+
+Importe un fichier CSV au même format (`date,min,max,avg,samples`, avec en-tête).
+Contrairement à l'import recorder, **cet import écrase** les journées déjà présentes pour les
+dates du fichier — c'est une action explicite de l'utilisateur sur des données qu'il fournit
+lui-même (restauration d'un export, correction en masse, migration depuis un autre système).
+Les lignes malformées (date invalide, valeur non numérique) sont ignorées et comptées à part.
+
+Accessible aussi depuis la carte : onglet ⚙️ Paramètres → "Importer un CSV" (sélection de fichier).
+
+```bash
+jq -n --arg entity_id "sensor.temperature_entree" --rawfile csv historique.csv \
+  '{entity_id: $entity_id, csv: $csv}' | \
+curl -X POST \
+  -H "Authorization: Bearer TOKEN" \
+  -H "Content-Type: application/json" \
+  -d @- \
+  "http://[IP-HA]:8123/api/sensor_history/import_csv"
+```
+
+Retourne un résumé de l'import :
+```json
+{"entity_id": "sensor.temperature_entree", "imported_rows": 365, "skipped_rows": 0, "first_date": "2025-01-01", "last_date": "2025-12-31"}
+```
+
 ---
 
 ## Vues disponibles
@@ -237,6 +273,6 @@ sensor_history: flush minuit → 2026-03-29
 
 - [x] Importer l'historique existant de HA (long-term statistics du recorder)
 - [ ] Vue détail journalier heure par heure
-- [ ] Export CSV
+- [x] Export / import CSV
 - [ ] Support multi-capteurs sur un même graphique
 - [ ] Alertes (seuil min/max dépassé)

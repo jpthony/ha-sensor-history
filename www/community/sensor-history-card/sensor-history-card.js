@@ -83,6 +83,17 @@ const I18N = {
     settingsImportOk: '✓ {n} jour(s) importé(s) ({from} → {to}).',
     settingsImportEmpty: 'Aucune nouvelle donnée trouvée. Vérifiez que ce capteur a des statistiques long terme dans Home Assistant (state_class: measurement).',
     settingsImportErr: "✗ Échec de l'import — vérifiez la connexion à Home Assistant.",
+    settingsCsv: 'Export / Import CSV',
+    settingsCsvDesc: "Exporte l'historique de ce capteur en CSV (date,min,max,avg,samples), ou importe un fichier CSV dans ce format. L'import écrase les journées déjà présentes en base pour les dates du fichier.",
+    settingsCsvExportBtn: '📄 Exporter en CSV',
+    settingsCsvImportBtn: '📂 Importer un CSV',
+    settingsCsvBusy: '⏳ Traitement…',
+    settingsCsvExportOk: '✓ Export téléchargé.',
+    settingsCsvExportErr: "✗ Échec de l'export — vérifiez la connexion à Home Assistant.",
+    settingsCsvImportOk: '✓ {n} ligne(s) importée(s) ({from} → {to}){skippedTxt}.',
+    settingsCsvImportSkipped: ', {k} ignorée(s)',
+    settingsCsvImportEmpty: 'Aucune ligne valide dans ce fichier. Format attendu : date,min,max,avg,samples.',
+    settingsCsvImportErr: "✗ Échec de l'import — vérifiez le fichier et la connexion à Home Assistant.",
     configEntityRequired: 'sensor-history-card: "entity" est obligatoire dans la configuration de la carte.',
     editorSensor: 'Capteur', editorName: 'Nom affiché (facultatif)',
     editorUnit: 'Unité (ex. °C — facultatif)', editorLanguage: 'Langue',
@@ -125,6 +136,17 @@ const I18N = {
     settingsImportOk: '✓ Imported {n} day(s) ({from} → {to}).',
     settingsImportEmpty: 'No new data found. Check that this sensor has long-term statistics in Home Assistant (state_class: measurement).',
     settingsImportErr: '✗ Import failed — check the connection to Home Assistant.',
+    settingsCsv: 'CSV export / import',
+    settingsCsvDesc: "Exports this sensor's history as CSV (date,min,max,avg,samples), or imports a CSV file in that format. Importing overwrites any day already in the database for the dates in the file.",
+    settingsCsvExportBtn: '📄 Export as CSV',
+    settingsCsvImportBtn: '📂 Import a CSV',
+    settingsCsvBusy: '⏳ Processing…',
+    settingsCsvExportOk: '✓ Export downloaded.',
+    settingsCsvExportErr: '✗ Export failed — check the connection to Home Assistant.',
+    settingsCsvImportOk: '✓ Imported {n} row(s) ({from} → {to}){skippedTxt}.',
+    settingsCsvImportSkipped: ', {k} skipped',
+    settingsCsvImportEmpty: 'No valid rows in this file. Expected format: date,min,max,avg,samples.',
+    settingsCsvImportErr: '✗ Import failed — check the file and the connection to Home Assistant.',
     configEntityRequired: 'sensor-history-card: "entity" is required in the card configuration.',
     editorSensor: 'Sensor', editorName: 'Display name (optional)',
     editorUnit: 'Unit (e.g. °C — optional)', editorLanguage: 'Language',
@@ -658,6 +680,17 @@ class SensorHistoryCard extends HTMLElement {
         </div>
         <div class="settings-divider"></div>
         <div class="settings-row settings-row--stack">
+          <span class="settings-label">${this._t('settingsCsv')}</span>
+          <span class="settings-sub">${this._t('settingsCsvDesc')}</span>
+          <div style="display:flex;gap:8px;flex-wrap:wrap">
+            <button class="settings-btn" id="btn-csv-export">${this._t('settingsCsvExportBtn')}</button>
+            <button class="settings-btn" id="btn-csv-import">${this._t('settingsCsvImportBtn')}</button>
+          </div>
+          <input type="file" id="csv-file-input" accept=".csv,text/csv" style="display:none">
+          <span class="settings-status" id="csv-status"></span>
+        </div>
+        <div class="settings-divider"></div>
+        <div class="settings-row settings-row--stack">
           <span class="settings-label">${this._t('settingsBackup')}</span>
           <span class="settings-sub">${this._t('settingsBackupDesc')}</span>
           <button class="settings-btn" id="btn-backup">${this._t('settingsBackupBtn')}</button>
@@ -703,6 +736,87 @@ class SensorHistoryCard extends HTMLElement {
         btnImport.textContent = this._t('settingsImportBtn');
       }
     });
+    const btnCsvExport = container.querySelector('#btn-csv-export');
+    const btnCsvImport = container.querySelector('#btn-csv-import');
+    const csvFileInput = container.querySelector('#csv-file-input');
+    const csvStatus    = container.querySelector('#csv-status');
+
+    btnCsvExport.addEventListener('click', async () => {
+      btnCsvExport.disabled    = true;
+      btnCsvExport.textContent = this._t('settingsCsvBusy');
+      csvStatus.textContent = '';
+      csvStatus.className   = 'settings-status';
+      try {
+        const resp = await fetch(`/api/sensor_history/export_csv?entity_id=${this._config.entity}`, {
+          headers: { Authorization: `Bearer ${this._hass?.auth?.data?.access_token || ''}` }
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const blob = await resp.blob();
+        const url  = URL.createObjectURL(blob);
+        const a    = document.createElement('a');
+        a.href     = url;
+        a.download = `${this._config.entity}-${new Date().toISOString().slice(0,10)}.csv`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        csvStatus.textContent = this._t('settingsCsvExportOk');
+        csvStatus.className   = 'settings-status settings-status--ok';
+      } catch (e) {
+        csvStatus.textContent = this._t('settingsCsvExportErr');
+        csvStatus.className   = 'settings-status settings-status--error';
+      } finally {
+        btnCsvExport.disabled    = false;
+        btnCsvExport.textContent = this._t('settingsCsvExportBtn');
+      }
+    });
+
+    btnCsvImport.addEventListener('click', () => csvFileInput.click());
+    csvFileInput.addEventListener('change', async () => {
+      const file = csvFileInput.files[0];
+      csvFileInput.value = '';
+      if (!file) return;
+      btnCsvImport.disabled    = true;
+      btnCsvImport.textContent = this._t('settingsCsvBusy');
+      csvStatus.textContent = '';
+      csvStatus.className   = 'settings-status';
+      try {
+        const text = await file.text();
+        const resp = await fetch('/api/sensor_history/import_csv', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${this._hass?.auth?.data?.access_token || ''}`,
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({ entity_id: this._config.entity, csv: text }),
+        });
+        if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
+        const result = await resp.json();
+        if (result.imported_rows > 0) {
+          const skippedTxt = result.skipped_rows > 0
+            ? this._t('settingsCsvImportSkipped').replace('{k}', result.skipped_rows)
+            : '';
+          csvStatus.textContent = this._t('settingsCsvImportOk')
+            .replace('{n}', result.imported_rows)
+            .replace('{from}', result.first_date)
+            .replace('{to}', result.last_date)
+            .replace('{skippedTxt}', skippedTxt);
+          csvStatus.className = 'settings-status settings-status--ok';
+          await this._initYearSelect();
+          await this._loadMonthly(this._currentYear);
+        } else {
+          csvStatus.textContent = this._t('settingsCsvImportEmpty');
+          csvStatus.className   = 'settings-status';
+        }
+      } catch (e) {
+        csvStatus.textContent = this._t('settingsCsvImportErr');
+        csvStatus.className   = 'settings-status settings-status--error';
+      } finally {
+        btnCsvImport.disabled    = false;
+        btnCsvImport.textContent = this._t('settingsCsvImportBtn');
+      }
+    });
+
     const btn    = container.querySelector('#btn-backup');
     const status = container.querySelector('#backup-status');
     btn.addEventListener('click', async () => {

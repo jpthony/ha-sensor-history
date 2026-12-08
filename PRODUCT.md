@@ -28,11 +28,11 @@ Reproduces Domoticz's long-term sensor-history visualizations — monthly min/ma
 ## Capabilities and Constraints
 
 - Backend: Python custom integration (`custom_components/sensor_history`), one SQLite file (`sensor_history.db`) in the HA config directory, table `daily_stats` (entity_id, date, min/max/avg, sample_cnt).
-- REST API (`/api/sensor_history/*`, all `requires_auth`): GET `years` / `monthly` / `daily` / `backup`, PATCH `daily` (correct a day's recorded values), POST `flush` / `purge` / `import` (backfill `daily_stats` from the HA recorder's long-term statistics, gap-filling only — never overwrites an existing day; exposed as a button in the card's Settings tab).
+- REST API (`/api/sensor_history/*`, all `requires_auth`): GET `years` / `monthly` / `daily` / `backup` / `export_csv`, PATCH `daily` (correct a day's recorded values), POST `flush` / `purge` / `import` (backfill `daily_stats` from the HA recorder's long-term statistics, gap-filling only — never overwrites an existing day) / `import_csv` (upsert from a user-supplied CSV — overwrites existing days for dates in the file, unlike the recorder import, since it's the user's own deliberate data). Both imports and the CSV export are exposed as buttons in the card's Settings tab.
 - Maximum data loss on an unplanned HA restart: 1 hour (the hourly flush interval).
 - Frontend: a Lovelace custom card (`www/community/sensor-history-card`), a vanilla-JS web component with 4 yearly views (table / bar chart / variation curve / year comparison) plus a monthly drill-down. Shipped with a `getConfigElement()` visual editor (entity/name/unit/language) built on HA's own `ha-form`, so the card is configurable without hand-written YAML.
 - Card UI is bilingual (`language: fr|en` in config, `fr` default) via an in-file `I18N` dictionary — labels, table headers, chart titles, and month/day names all translate; the backend's REST payloads and logs stay French-only (internal, not user-facing copy).
-- Undecided / future, per the README's own roadmap — not committed scope: an hourly drill-down view, CSV export, combined multi-sensor charts, threshold alerts.
+- Undecided / future, per the README's own roadmap — not committed scope: an hourly drill-down view, combined multi-sensor charts, threshold alerts.
 
 ## Evidence on Hand
 

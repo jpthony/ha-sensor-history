@@ -19,6 +19,8 @@ Installation :
   3. Redémarrer Home Assistant
 """
 
+import csv
+import io
 import logging
 import sqlite3
 from datetime import date, datetime, timedelta, timezone
@@ -244,6 +246,61 @@ class SensorHistoryRecorder:
         conn.close()
         return years
 
+    def get_csv(self, entity_id: str) -> str:
+        """Exporte toutes les journées enregistrées pour un capteur au format CSV."""
+        conn = sqlite3.connect(self.db_path)
+        c    = conn.cursor()
+        c.execute("""
+            SELECT date, min_val, max_val, avg_val, sample_cnt
+            FROM daily_stats WHERE entity_id = ? ORDER BY date
+        """, (entity_id,))
+        rows = c.fetchall()
+        conn.close()
+        buf = io.StringIO()
+        writer = csv.writer(buf)
+        writer.writerow(["date", "min", "max", "avg", "samples"])
+        writer.writerows(rows)
+        return buf.getvalue()
+
+    def import_csv(self, entity_id: str, csv_text: str) -> dict:
+        """Importe un CSV (date,min,max,avg,samples) ; écrase les journées déjà présentes
+        (action explicite de l'utilisateur, contrairement à l'import automatique du recorder)."""
+        reader = csv.DictReader(io.StringIO(csv_text))
+        conn = sqlite3.connect(self.db_path)
+        c    = conn.cursor()
+        imported, skipped = [], 0
+        for row in reader:
+            try:
+                target_date = date.fromisoformat(row["date"].strip())
+                min_v = round(float(row["min"]), 2)
+                max_v = round(float(row["max"]), 2)
+                avg_v = round(float(row["avg"]), 2)
+                cnt   = int(row.get("samples") or 0)
+            except (KeyError, ValueError, AttributeError):
+                skipped += 1
+                continue
+            c.execute("""
+                INSERT INTO daily_stats (entity_id, date, min_val, max_val, avg_val, sample_cnt)
+                VALUES (?, ?, ?, ?, ?, ?)
+                ON CONFLICT(entity_id, date) DO UPDATE SET
+                    min_val    = excluded.min_val,
+                    max_val    = excluded.max_val,
+                    avg_val    = excluded.avg_val,
+                    sample_cnt = excluded.sample_cnt
+            """, (entity_id, target_date.isoformat(), min_v, max_v, avg_v, cnt))
+            imported.append(target_date.isoformat())
+        conn.commit()
+        conn.close()
+        imported.sort()
+        _LOGGER.info("sensor_history: import CSV %s → %d lignes (%d ignorées)",
+                     entity_id, len(imported), skipped)
+        return {
+            "entity_id": entity_id,
+            "imported_rows": len(imported),
+            "skipped_rows": skipped,
+            "first_date": imported[0]  if imported else None,
+            "last_date":  imported[-1] if imported else None,
+        }
 
     def patch_daily(self, entity_id: str, target_date: str,
                     min_val=None, max_val=None, avg_val=None) -> dict:
@@ -389,10 +446,12 @@ class SensorHistoryView(HomeAssistantView):
     GET   /api/sensor_history/daily?entity_id=...&year=...&month=...
     GET   /api/sensor_history/years?entity_id=...
     GET   /api/sensor_history/backup  → télécharge une copie de la base SQLite (flush préalable)
+    GET   /api/sensor_history/export_csv?entity_id=...  → télécharge l'historique d'un capteur en CSV
     PATCH /api/sensor_history/daily  {"entity_id":..,"date":"YYYY-MM-DD","min":..,"max":..,"avg":..}
     POST  /api/sensor_history/flush  {"entity_id":..}
     POST  /api/sensor_history/purge  {"entity_id":..}  ← vide buffer + supprime ligne du jour
     POST  /api/sensor_history/import {"entity_id":..}  ← importe les long-term statistics du recorder HA
+    POST  /api/sensor_history/import_csv {"entity_id":..,"csv":"..."}  ← importe un CSV (écrase les doublons)
     """
     url           = "/api/sensor_history/{action}"
     name          = "api:sensor_history"
@@ -436,6 +495,14 @@ class SensorHistoryView(HomeAssistantView):
                 self._recorder.get_available_years, entity_id)
             return self.json(data)
 
+        if action == "export_csv":
+            csv_text = await hass.async_add_executor_job(self._recorder.get_csv, entity_id)
+            filename = f"{entity_id}-{date.today().isoformat()}.csv"
+            return web.Response(
+                text=csv_text, content_type="text/csv",
+                headers={"Content-Disposition": f'attachment; filename="{filename}"'},
+            )
+
         return self.json_message("action inconnue", status_code=404)
 
     async def patch(self, request: web.Request, action: str) -> web.Response:
@@ -460,14 +527,14 @@ class SensorHistoryView(HomeAssistantView):
             return self.json_message(f"Erreur: {e}", status_code=500)
 
     async def post(self, request: web.Request, action: str) -> web.Response:
-        """Force un flush, une purge du buffer, ou un import depuis le recorder HA."""
-        if action not in ("flush", "purge", "import"):
+        """Force un flush, une purge du buffer, ou un import (recorder HA ou CSV)."""
+        if action not in ("flush", "purge", "import", "import_csv"):
             return self.json_message("action inconnue", status_code=404)
         try:
             body      = await request.json()
             entity_id = body.get("entity_id")
         except Exception:
-            entity_id = None
+            body, entity_id = {}, None
         hass: HomeAssistant = request.app["hass"]
         if action == "purge":
             purged = await hass.async_add_executor_job(self._recorder.purge_today, entity_id)
@@ -477,6 +544,16 @@ class SensorHistoryView(HomeAssistantView):
                 return self.json_message("entity_id requis", status_code=400)
             try:
                 result = await self._recorder.async_import_from_recorder(entity_id)
+            except Exception as e:
+                return self.json_message(f"Erreur: {e}", status_code=500)
+            return self.json(result)
+        if action == "import_csv":
+            csv_text = body.get("csv", "")
+            if not entity_id or not csv_text:
+                return self.json_message("entity_id et csv requis", status_code=400)
+            try:
+                result = await hass.async_add_executor_job(
+                    self._recorder.import_csv, entity_id, csv_text)
             except Exception as e:
                 return self.json_message(f"Erreur: {e}", status_code=500)
             return self.json(result)
