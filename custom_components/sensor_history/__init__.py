@@ -22,9 +22,14 @@ Installation :
 import csv
 import io
 import logging
+import math
 import sqlite3
-from datetime import date, datetime, timedelta, timezone
+from contextlib import closing
+from dataclasses import dataclass
+from datetime import date, datetime, timezone
 from pathlib import Path
+from threading import Lock
+from zoneinfo import ZoneInfo
 
 import voluptuous as vol
 from homeassistant.core import HomeAssistant
@@ -61,141 +66,142 @@ async def async_setup(hass: HomeAssistant, config: dict) -> bool:
     return True
 
 
+@dataclass
+class DailyStats:
+    minimum: float
+    maximum: float
+    total: float
+    count: int = 1
+
+    def merge(self, other: "DailyStats") -> None:
+        self.minimum = min(self.minimum, other.minimum)
+        self.maximum = max(self.maximum, other.maximum)
+        self.total += other.total
+        self.count += other.count
+
+
 class SensorHistoryRecorder:
-    """
-    Accumule les valeurs en RAM, sauvegarde dans SQLite :
-      - Flush partiel toutes les heures (buffer conservé)
-      - Flush final à 00h01 (buffer vidé)
-      - Au démarrage : reprise des stats du jour depuis SQLite
-    """
+    """Conserve en RAM uniquement les mesures pas encore écrites dans SQLite."""
 
     def __init__(self, hass, db_path, sensors):
-        self.hass    = hass
+        self.hass = hass
         self.db_path = str(db_path)
         self.sensors = sensors
-        self._buffer: dict[str, list[float]] = {s["entity_id"]: [] for s in sensors}
+        self._entity_ids = tuple(dict.fromkeys(s["entity_id"] for s in sensors))
+        self._time_zone = ZoneInfo(hass.config.time_zone)
+        self._pending: dict[tuple[str, str], DailyStats] = {}
+        self._pending_lock = Lock()
+        self._flush_lock = Lock()
+
+    def local_day(self, timestamp: datetime | None = None) -> date:
+        timestamp = timestamp or datetime.now(timezone.utc)
+        if timestamp.tzinfo is None:
+            timestamp = timestamp.replace(tzinfo=timezone.utc)
+        return timestamp.astimezone(self._time_zone).date()
 
     def init_db(self):
-        conn = sqlite3.connect(self.db_path)
-        c    = conn.cursor()
-        c.execute("""
-            CREATE TABLE IF NOT EXISTS daily_stats (
-                entity_id  TEXT    NOT NULL,
-                date       TEXT    NOT NULL,
-                min_val    REAL,
-                max_val    REAL,
-                avg_val    REAL,
-                sample_cnt INTEGER DEFAULT 0,
-                PRIMARY KEY (entity_id, date)
-            )
-        """)
-        c.execute("CREATE INDEX IF NOT EXISTS idx_entity_date ON daily_stats (entity_id, date)")
-        conn.commit()
-        conn.close()
+        with closing(sqlite3.connect(self.db_path)) as conn, conn:
+            conn.execute("BEGIN IMMEDIATE")
+            conn.execute("""
+                CREATE TABLE IF NOT EXISTS daily_stats (
+                    entity_id  TEXT    NOT NULL,
+                    date       TEXT    NOT NULL,
+                    min_val    REAL,
+                    max_val    REAL,
+                    avg_val    REAL,
+                    sample_cnt INTEGER DEFAULT 0,
+                    sum_val    REAL,
+                    PRIMARY KEY (entity_id, date)
+                )
+            """)
+            columns = {row[1] for row in conn.execute("PRAGMA table_info(daily_stats)")}
+            if "sum_val" not in columns:
+                # Migration additive : aucune ligne historique n'est réécrite.
+                conn.execute("ALTER TABLE daily_stats ADD COLUMN sum_val REAL")
+            conn.execute("CREATE INDEX IF NOT EXISTS idx_entity_date ON daily_stats (entity_id, date)")
         _LOGGER.debug("sensor_history: base initialisée → %s", self.db_path)
 
-    def load_today_from_db(self):
-        """
-        Recharge les stats du jour courant depuis SQLite dans le buffer.
-        Protège contre la perte de données si HA redémarre en cours de journée.
-        """
-        today = date.today().isoformat()
-        conn  = sqlite3.connect(self.db_path)
-        c     = conn.cursor()
-        for entity_id in self._buffer:
-            c.execute("""
-                SELECT min_val, max_val, avg_val, sample_cnt
-                FROM daily_stats WHERE entity_id = ? AND date = ?
-            """, (entity_id, today))
-            row = c.fetchone()
-            if row and row[3] and row[3] > 0:
-                min_v, max_v, avg_v, cnt = row
-                # Buffer synthétique : avg répété, min et max aux extrêmes
-                synthetic     = [avg_v] * max(int(cnt) - 2, 1)
-                synthetic[0]  = min_v
-                synthetic[-1] = max_v
-                self._buffer[entity_id] = synthetic
-                _LOGGER.info(
-                    "sensor_history: reprise %s - %d mesures (min=%.1f max=%.1f avg=%.1f)",
-                    entity_id, cnt, min_v, max_v, avg_v
-                )
-        conn.close()
-
     async def async_setup(self):
-        entity_ids = [s["entity_id"] for s in self.sensors]
-
-        # 1. Reprise depuis SQLite (protection redémarrage)
-        await self.hass.async_add_executor_job(self.load_today_from_db)
-
-        # 2. Écoute des changements d'état
-        async_track_state_change_event(self.hass, entity_ids, self._on_state_change)
-
-        # 3. Flush partiel toutes les heures (:00:30)
+        async_track_state_change_event(self.hass, self._entity_ids, self._on_state_change)
         async_track_time_change(self.hass, self._hourly_flush, minute=0, second=30)
-
-        # 4. Flush final à 00h01
         async_track_time_change(self.hass, self._midnight_flush, hour=0, minute=1, second=0)
 
-        # 5. Valeur courante dans le buffer
-        for entity_id in entity_ids:
+        for entity_id in self._entity_ids:
             state = self.hass.states.get(entity_id)
             if state:
                 self._push_value(entity_id, state.state)
 
-        _LOGGER.info("sensor_history: surveillance active pour %s", entity_ids)
+        _LOGGER.info("sensor_history: surveillance active pour %d capteurs", len(self._entity_ids))
 
-    def _push_value(self, entity_id: str, raw_state: str):
+    def _push_value(self, entity_id: str, raw_state: str, timestamp: datetime | None = None):
         try:
-            self._buffer.setdefault(entity_id, []).append(float(raw_state))
+            value = float(raw_state)
         except (ValueError, TypeError):
-            pass
+            return
+        if not math.isfinite(value):
+            return
+        key = (entity_id, self.local_day(timestamp).isoformat())
+        with self._pending_lock:
+            self._add_pending(key, DailyStats(value, value, value))
+
+    def _add_pending(self, key: tuple[str, str], stats: DailyStats):
+        if key in self._pending:
+            self._pending[key].merge(stats)
+        else:
+            self._pending[key] = stats
 
     async def _on_state_change(self, event):
         entity_id = event.data.get("entity_id")
         new_state = event.data.get("new_state")
-        if new_state and entity_id in self._buffer:
-            self._push_value(entity_id, new_state.state)
+        if new_state and entity_id in self._entity_ids:
+            self._push_value(entity_id, new_state.state, event.time_fired)
 
-    async def _hourly_flush(self, now):
-        """Flush partiel toutes les heures - buffer conservé."""
-        if now.hour == 0:
-            return  # le flush minuit s'en charge
-        today = date.today().isoformat()
-        await self.hass.async_add_executor_job(self._write_to_db, today, False)
-        _LOGGER.debug("sensor_history: flush horaire → %s", today)
+    async def _hourly_flush(self, _now):
+        await self.hass.async_add_executor_job(self.flush_now)
 
-    async def _midnight_flush(self, now):
-        """Flush final à 00h01 - buffer vidé."""
-        yesterday = (date.today() - timedelta(days=1)).isoformat()
-        await self.hass.async_add_executor_job(self._write_to_db, yesterday, True)
-        _LOGGER.info("sensor_history: flush minuit → %s", yesterday)
+    async def _midnight_flush(self, _now):
+        await self.hass.async_add_executor_job(self.flush_now)
 
-    def _write_to_db(self, target_date: str, clear_buffer: bool):
-        """Écrit les stats du buffer dans SQLite (UPSERT)."""
-        conn = sqlite3.connect(self.db_path)
-        c    = conn.cursor()
-        for entity_id, values in self._buffer.items():
-            if not values:
-                continue
-            min_v = round(min(values), 2)
-            max_v = round(max(values), 2)
-            avg_v = round(sum(values) / len(values), 2)
-            cnt   = len(values)
-            c.execute("""
-                INSERT INTO daily_stats (entity_id, date, min_val, max_val, avg_val, sample_cnt)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(entity_id, date) DO UPDATE SET
-                    min_val    = excluded.min_val,
-                    max_val    = excluded.max_val,
-                    avg_val    = excluded.avg_val,
-                    sample_cnt = excluded.sample_cnt
-            """, (entity_id, target_date, min_v, max_v, avg_v, cnt))
-            _LOGGER.debug("sensor_history: %s %s → min=%.1f max=%.1f avg=%.1f (%d pts)",
-                          entity_id, target_date, min_v, max_v, avg_v, cnt)
-            if clear_buffer:
-                self._buffer[entity_id] = []
-        conn.commit()
-        conn.close()
+    def flush_now(self, entity_id: str | None = None) -> list[str]:
+        """Sauve les mesures en attente pour leur propre date, une seule fois."""
+        with self._flush_lock:
+            with self._pending_lock:
+                keys = [key for key in self._pending if entity_id is None or key[0] == entity_id]
+                pending = {key: self._pending.pop(key) for key in keys}
+            if not pending:
+                return []
+            try:
+                with closing(sqlite3.connect(self.db_path)) as conn, conn:
+                    conn.execute("BEGIN IMMEDIATE")
+                    for (eid, day), stats in pending.items():
+                        row = conn.execute("""
+                            SELECT min_val, max_val, avg_val, sample_cnt, sum_val
+                            FROM daily_stats WHERE entity_id = ? AND date = ?
+                        """, (eid, day)).fetchone()
+                        # Anciennes lignes : la somme exacte n'est pas disponible.
+                        # Les lignes importées sans effectif ne sont pas pondérables.
+                        merged = DailyStats(stats.minimum, stats.maximum, stats.total, stats.count)
+                        if row and row[3] and row[3] > 0 and all(v is not None for v in row[:3]):
+                            minimum, maximum, average, count, total = row
+                            merged.merge(DailyStats(minimum, maximum,
+                                                    average * count if total is None else total, count))
+                        conn.execute("""
+                            INSERT INTO daily_stats
+                            (entity_id, date, min_val, max_val, avg_val, sample_cnt, sum_val)
+                            VALUES (?, ?, ?, ?, ?, ?, ?)
+                            ON CONFLICT(entity_id, date) DO UPDATE SET
+                                min_val = excluded.min_val, max_val = excluded.max_val,
+                                avg_val = excluded.avg_val, sample_cnt = excluded.sample_cnt,
+                                sum_val = excluded.sum_val
+                        """, (eid, day, round(merged.minimum, 2), round(merged.maximum, 2),
+                              round(merged.total / merged.count, 2), merged.count, merged.total))
+            except Exception:
+                # En cas d'échec SQLite, aucune mesure ne doit être perdue.
+                with self._pending_lock:
+                    for key, stats in pending.items():
+                        self._add_pending(key, stats)
+                raise
+            return list(dict.fromkeys(eid for eid, _day in pending))
 
     # ── Lecture pour l'API ──────────────────────────────────────────────────
 
@@ -292,7 +298,8 @@ class SensorHistoryRecorder:
                     min_val    = excluded.min_val,
                     max_val    = excluded.max_val,
                     avg_val    = excluded.avg_val,
-                    sample_cnt = excluded.sample_cnt
+                    sample_cnt = excluded.sample_cnt,
+                sum_val    = NULL
             """, (entity_id, target_date.isoformat(), min_v, max_v, avg_v, cnt))
             imported.append(target_date.isoformat())
         conn.commit()
@@ -325,7 +332,8 @@ class SensorHistoryRecorder:
         if max_val is not None:
             fields.append("max_val = ?"); values.append(round(float(max_val), 2))
         if avg_val is not None:
-            fields.append("avg_val = ?"); values.append(round(float(avg_val), 2))
+            fields.extend(("avg_val = ?", "sum_val = NULL"))
+            values.append(round(float(avg_val), 2))
         if fields:
             values += [entity_id, target_date]
             c.execute(f"UPDATE daily_stats SET {', '.join(fields)} "
@@ -362,7 +370,7 @@ class SensorHistoryRecorder:
             start = row["start"]
             if isinstance(start, (int, float)):
                 start = datetime.fromtimestamp(start, tz=timezone.utc)
-            by_day.setdefault(start.date().isoformat(), []).append(row)
+            by_day.setdefault(self.local_day(start).isoformat(), []).append(row)
 
         conn = sqlite3.connect(self.db_path)
         c    = conn.cursor()
@@ -393,57 +401,38 @@ class SensorHistoryRecorder:
             "last_date":  imported[-1] if imported else None,
         }
 
-    def purge_today(self, entity_id: str = None) -> list:
-        """Supprime la ligne du jour en DB, vide le buffer, re-seed avec la valeur courante."""
-        today   = date.today().isoformat()
-        purged  = []
-        conn    = sqlite3.connect(self.db_path)
-        c       = conn.cursor()
-        targets = [entity_id] if entity_id else list(self._buffer.keys())
+    def purge_today(self, entity_id: str | None = None) -> list[str]:
+        """Supprime uniquement la journée locale courante et repart de l'état actuel."""
+        now = datetime.now(timezone.utc)
+        day = self.local_day(now).isoformat()
+        targets = [entity_id] if entity_id else list(self._entity_ids)
+        with self._flush_lock:
+            with self._pending_lock:
+                previous = {}
+                for eid in targets:
+                    key = (eid, day)
+                    if key in self._pending:
+                        previous[key] = self._pending.pop(key)
+            try:
+                with closing(sqlite3.connect(self.db_path)) as conn, conn:
+                    conn.executemany(
+                        "DELETE FROM daily_stats WHERE entity_id = ? AND date = ?",
+                        [(eid, day) for eid in targets],
+                    )
+            except Exception:
+                with self._pending_lock:
+                    for key, stats in previous.items():
+                        self._add_pending(key, stats)
+                raise
+        return targets
+
+    async def async_purge_today(self, entity_id: str | None = None) -> list[str]:
+        targets = await self.hass.async_add_executor_job(self.purge_today, entity_id)
         for eid in targets:
-            c.execute("DELETE FROM daily_stats WHERE entity_id = ? AND date = ?", (eid, today))
-            self._buffer[eid] = []
             state = self.hass.states.get(eid)
             if state:
-                try:
-                    self._buffer[eid].append(float(state.state))
-                except (ValueError, TypeError):
-                    pass
-            purged.append(eid)
-            _LOGGER.info("sensor_history: purge %s → buffer vidé, ligne %s supprimée", eid, today)
-        conn.commit()
-        conn.close()
-        return purged
-
-    def flush_now(self, entity_id: str = None) -> list:
-        """Force un flush immédiat du buffer vers SQLite."""
-        today   = date.today().isoformat()
-        flushed = []
-        conn    = sqlite3.connect(self.db_path)
-        c       = conn.cursor()
-        targets = [entity_id] if entity_id else list(self._buffer.keys())
-        for eid in targets:
-            values = self._buffer.get(eid, [])
-            if not values:
-                continue
-            min_v = round(min(values), 2)
-            max_v = round(max(values), 2)
-            avg_v = round(sum(values) / len(values), 2)
-            cnt   = len(values)
-            c.execute("""
-                INSERT INTO daily_stats (entity_id, date, min_val, max_val, avg_val, sample_cnt)
-                VALUES (?, ?, ?, ?, ?, ?)
-                ON CONFLICT(entity_id, date) DO UPDATE SET
-                    min_val    = excluded.min_val,
-                    max_val    = excluded.max_val,
-                    avg_val    = excluded.avg_val,
-                    sample_cnt = excluded.sample_cnt
-            """, (eid, today, min_v, max_v, avg_v, cnt))
-            flushed.append(eid)
-            _LOGGER.info("sensor_history: flush manuel %s → min=%.1f max=%.1f avg=%.1f", eid, min_v, max_v, avg_v)
-        conn.commit()
-        conn.close()
-        return flushed
+                self._push_value(eid, state.state)
+        return targets
 
 
 class SensorHistoryView(HomeAssistantView):
@@ -473,7 +462,7 @@ class SensorHistoryView(HomeAssistantView):
         if action == "backup":
             # Flush du buffer en cours pour inclure les données du jour dans la sauvegarde
             await hass.async_add_executor_job(self._recorder.flush_now, None)
-            filename = f"sensor_history-{date.today().isoformat()}.db"
+            filename = f"sensor_history-{self._recorder.local_day().isoformat()}.db"
             return web.FileResponse(
                 path=self._recorder.db_path,
                 headers={"Content-Disposition": f'attachment; filename="{filename}"'},
@@ -485,14 +474,14 @@ class SensorHistoryView(HomeAssistantView):
             return self.json_message("entity_id manquant", status_code=400)
 
         if action == "monthly":
-            year = int(params.get("year", date.today().year))
+            year = int(params.get("year", self._recorder.local_day().year))
             data = await hass.async_add_executor_job(
                 self._recorder.get_monthly_stats, entity_id, year)
             return self.json(data)
 
         if action == "daily":
-            year  = int(params.get("year",  date.today().year))
-            month = int(params.get("month", date.today().month))
+            year  = int(params.get("year",  self._recorder.local_day().year))
+            month = int(params.get("month", self._recorder.local_day().month))
             data  = await hass.async_add_executor_job(
                 self._recorder.get_daily_stats, entity_id, year, month)
             return self.json(data)
@@ -504,7 +493,7 @@ class SensorHistoryView(HomeAssistantView):
 
         if action == "export_csv":
             csv_text = await hass.async_add_executor_job(self._recorder.get_csv, entity_id)
-            filename = f"{entity_id}-{date.today().isoformat()}.csv"
+            filename = f"{entity_id}-{self._recorder.local_day().isoformat()}.csv"
             return web.Response(
                 text=csv_text, content_type="text/csv",
                 headers={"Content-Disposition": f'attachment; filename="{filename}"'},
@@ -544,8 +533,8 @@ class SensorHistoryView(HomeAssistantView):
             body, entity_id = {}, None
         hass: HomeAssistant = request.app["hass"]
         if action == "purge":
-            purged = await hass.async_add_executor_job(self._recorder.purge_today, entity_id)
-            return self.json({"purged": purged, "date": date.today().isoformat()})
+            purged = await self._recorder.async_purge_today(entity_id)
+            return self.json({"purged": purged, "date": self._recorder.local_day().isoformat()})
         if action == "import":
             if not entity_id:
                 return self.json_message("entity_id requis", status_code=400)
@@ -565,4 +554,4 @@ class SensorHistoryView(HomeAssistantView):
                 return self.json_message(f"Erreur: {e}", status_code=500)
             return self.json(result)
         flushed = await hass.async_add_executor_job(self._recorder.flush_now, entity_id)
-        return self.json({"flushed": flushed, "date": date.today().isoformat()})
+        return self.json({"flushed": flushed, "date": self._recorder.local_day().isoformat()})
